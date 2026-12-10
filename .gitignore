@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+*.exe
+*.msi
+*.pdb
+.idea/
+.vscode/
+.env
+.env.*
+Thumbs.db
+desktop.ini

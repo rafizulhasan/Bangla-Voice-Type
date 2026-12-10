@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>বাংলা ভয়েস টাইপ</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-frame">
+    <div class="app-root" id="appRoot">
+      <!-- 1. Custom Frameless Header -->
+      <header class="titlebar" data-tauri-drag-region>
+        <div class="brand" data-tauri-drag-region>
+          <div class="brand-icon" data-tauri-drag-region>
+            <span class="rec-dot"></span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <rect x="9" y="3" width="6" height="11" rx="3" fill="#FFFFFF"/>
+              <path d="M5.5 11.5C5.5 15.09 8.41 18 12 18C15.59 18 18.5 15.09 18.5 11.5" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round"/>
+              <path d="M12 18V21M8.5 21H15.5" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="brand-text" data-tauri-drag-region>
+            <span class="brand-title" data-tauri-drag-region>বাংলা ভয়েস টাইপ</span>
+            <span class="brand-sub" data-tauri-drag-region>সিস্টেম-ওয়াইড স্মার্ট বাংলা ভয়েস টাইপিং</span>
+          </div>
+        </div>
+
+        <div class="title-actions">
+          <button class="icon-btn" id="btnTheme" title="থিম পরিবর্তন (ডার্ক / লাইট)"></button>
+          <button class="icon-btn" id="btnSettings" title="সেটিংস">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="btnMinimize" title="মিনিমাইজ">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+          <button class="icon-btn close" id="btnClose" title="সিস্টেম ট্রে-তে রাখুন / বন্ধ করুন">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"/>
+              <line x1="18" y1="6" x2="6" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 2. Hero Dictation Card -->
+      <section class="card hero-card">
+        <div class="hero-top-row">
+          <div class="status-pill" id="statusPill">
+            <span class="dot"></span>
+            <span id="statusText">প্রস্তুত</span>
+          </div>
+
+          <div class="hero-right-pills">
+            <button class="engine-pill-btn" id="btnEnginePill" title="ফ্রি ভয়েস ইঞ্জিন পরিবর্তন করুন">
+              <span id="enginePillLabel">Google Free</span>
+              <span>▾</span>
+            </button>
+            <div class="engine-menu" id="engineMenu">
+              <button class="engine-menu-item" data-engine="google">Google Free (ডিফল্ট — Key ছাড়াই)</button>
+              <button class="engine-menu-item" data-engine="groq">Groq Whisper Large-v3 (ফ্রি Key)</button>
+              <button class="engine-menu-item" data-engine="gemini">Google Gemini AI (ফ্রি Key)</button>
+              <div class="engine-menu-sep"></div>
+              <button class="engine-menu-item" id="btnOpenKeySettings">ফ্রি API Key সেট করুন...</button>
+            </div>
+            <span class="shortcut-pill" id="shortcutPill">F4</span>
+          </div>
+        </div>
+
+        <div class="mic-stage" id="micStage">
+          <div class="pulse-ring r1"></div>
+          <div class="pulse-ring r2"></div>
+          <div class="spin-ring"></div>
+          <button class="mic-btn" id="btnMic" title="রেকর্ডিং শুরু / বন্ধ করতে ক্লিক করুন">
+            <svg id="micIconSvg" width="32" height="32" viewBox="0 0 24 24" fill="none"></svg>
+          </button>
+        </div>
+
+        <button class="cancel-rec-btn" id="btnCancelRec">✕ রেকর্ডিং বাতিল করুন</button>
+
+        <div class="waveform" id="waveform"></div>
+
+        <div class="feedback-line" id="feedbackLine">
+          যেকোনো অ্যাপে কার্সর রেখে F4 চাপুন এবং কথা বলুন
+        </div>
+      </section>
+
+      <!-- 3. Quick Controls Card -->
+      <section class="card ctrl-card">
+        <div class="seg-row" id="langRow">
+          <button class="seg-btn" data-lang="bn-BD" title="বাংলা (বাংলাদেশ)">বাংলা (BD)</button>
+          <button class="seg-btn" data-lang="bn-IN" title="বাংলা (ভারত)">বাংলা (IN)</button>
+          <button class="seg-btn" data-lang="en-US" title="English (US)">English</button>
+        </div>
+
+        <div class="seg-row two-col" id="modeRow">
+          <button class="seg-btn" data-mode="single" title="কথা বলা শেষে স্টপ চাপলে পুরো লেখা একসাথে টাইপ হবে">একবার টাইপ (Single)</button>
+          <button class="seg-btn" data-mode="continuous" title="স্টপ না চেপেই একটানা বলুন—প্রতিটি বাক্য শেষে সাথে সাথে টাইপ হবে">লাইভ কনটিনিউয়াস (Live)</button>
+        </div>
+
+        <div class="chips-row">
+          <button class="chip-btn" id="chipHud" title="স্ক্রিনে ভাসমান মিনি বার দেখান / লুকান">ভাসমান বার</button>
+          <button class="chip-btn" id="chipCleanup" title="কথার পুনরাবৃত্তি ও জড়তা বাদ দিয়ে গুছিয়ে টাইপ করুন">স্মার্ট ক্লিনআপ</button>
+          <button class="chip-btn" id="chipPunct" title="“দাঁড়ি” → ।, “কমা” → , স্বয়ংক্রিয় রূপান্তর">স্মার্ট যতিচিহ্ন</button>
+          <button class="chip-btn compact" id="chipSound" title="শুরু ও শেষে মৃদু সাউন্ড কিউ">সাউন্ড</button>
+        </div>
+      </section>
+
+      <!-- 4. Recent History -->
+      <div class="history-header">
+        <div class="history-title-wrap">
+          <span class="section-title">সাম্প্রতিক লেখা</span>
+          <span class="muted-text" id="historyCount"></span>
+        </div>
+        <button class="link-btn" id="btnClearHistory">সব মুছুন</button>
+      </div>
+
+      <div class="history-list" id="historyList"></div>
+
+      <!-- 5. Footer -->
+      <footer class="footer">
+        <span class="muted-text footer-mic" id="footerMic">মাইক্রোফোন: সিস্টেম ডিফল্ট মাইক্রোফোন</span>
+        <span class="muted-text" id="footerVersion">v2.0.0 • Rust</span>
+      </footer>
+
+      <!-- Settings Modal -->
+      <div class="modal-backdrop" id="settingsModal">
+        <div class="modal-panel">
+          <div class="modal-header">
+            <h3>সেটিংস ও কাস্টমাইজেশন</h3>
+            <button class="icon-btn" id="btnCloseSettings" title="বন্ধ করুন">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <line x1="6" y1="6" x2="18" y2="18"/>
+                <line x1="18" y1="6" x2="6" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="modal-body">
+            <!-- Card 1: Engines -->
+            <div class="setting-card">
+              <span class="section-title">ভয়েস ইঞ্জিন (১০০% ফ্রি অপশন)</span>
+              <select class="field-select" id="setEngine" style="max-width: 100%; width: 100%;">
+                <option value="google">Google Free (ডিফল্ট — Key ছাড়াই)</option>
+                <option value="groq">Groq Whisper Large-v3 (ফ্রি API Key)</option>
+                <option value="gemini">Google Gemini AI (ফ্রি API Key)</option>
+              </select>
+              <span class="muted-text" id="setEngineDesc"></span>
+
+              <div class="key-box" id="setKeyBox">
+                <label id="setKeyLabel" style="font-size: 12px; font-weight: 600;">API Key:</label>
+                <div class="key-input-row">
+                  <input type="password" class="field-input" id="setGroqKey" placeholder="gsk_... (ফ্রি Groq API Key পেস্ট করুন)" />
+                  <input type="password" class="field-input" id="setGeminiKey" placeholder="AIza... (ফ্রি Gemini API Key পেস্ট করুন)" />
+                  <button class="small-btn" id="btnToggleKeyVis" type="button">দেখুন</button>
+                </div>
+                <div class="key-actions-row">
+                  <a class="small-btn" id="btnGetFreeKey" href="#" style="text-decoration: none;">ফ্রি Key নিন ↗</a>
+                  <button class="small-btn" id="btnVerifyKey" type="button">Key যাচাই করুন</button>
+                </div>
+                <span class="key-status" id="setKeyStatus"></span>
+              </div>
+            </div>
+
+            <!-- Card 2: Mic & Recording -->
+            <div class="setting-card">
+              <span class="section-title">মাইক্রোফোন ও রেকর্ডিং</span>
+              <div class="key-input-row">
+                <select class="field-select" id="setMic" style="flex: 1; max-width: none;"></select>
+                <button class="btn-secondary" id="btnRefreshMic" type="button">রিফ্রেশ</button>
+              </div>
+              <div class="setting-row">
+                <label>লাইভ মোডে বাক্য টাইপের বিরতি:</label>
+                <select class="field-select" id="setLivePause">
+                  <option value="1.0">১.০ সেকেন্ড (দ্রুত)</option>
+                  <option value="1.3">১.৩ সেকেন্ড (স্বাভাবিক)</option>
+                  <option value="1.8">১.৮ সেকেন্ড (মাঝারি)</option>
+                  <option value="2.5">২.৫ সেকেন্ড (ধীরে)</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <label>সিঙ্গেল মোডে নীরবতায় অটো-স্টপ:</label>
+                <select class="field-select" id="setAutoStop">
+                  <option value="0.0">বন্ধ (ম্যানুয়াল)</option>
+                  <option value="2.0">২ সেকেন্ড পর</option>
+                  <option value="3.0">৩ সেকেন্ড পর</option>
+                  <option value="5.0">৫ সেকেন্ড পর</option>
+                </select>
+              </div>
+              <label class="chk-row">
+                <input type="checkbox" id="setSoundCues" />
+                <span>রেকর্ডিং শুরু ও শেষে মৃদু সাউন্ড কিউ বাজাও</span>
+              </label>
+            </div>
+
+            <!-- Card 3: Hotkeys -->
+            <div class="setting-card">
+              <span class="section-title">গ্লোবাল শর্টকাট কী</span>
+              <div class="radio-group">
+                <label class="radio-row">
+                  <input type="radio" name="hotkeyMode" value="toggle" id="rbHotkeyToggle" />
+                  <span>সিঙ্গেল টগল কী</span>
+                </label>
+                <label class="radio-row">
+                  <input type="radio" name="hotkeyMode" value="dual" id="rbHotkeyDual" />
+                  <span>ডুয়াল কী (শুরু / বন্ধ আলাদা)</span>
+                </label>
+              </div>
+              <div class="setting-row" id="rowToggleHotkey">
+                <label>শুরু ও বন্ধ করার কী:</label>
+                <button class="btn-secondary hotkey-btn" id="btnCapToggle" type="button">F4</button>
+              </div>
+              <div id="rowDualHotkeys" style="display: none; flex-direction: column; gap: 7px;">
+                <div class="setting-row">
+                  <label>রেকর্ডিং শুরু করার কী:</label>
+                  <button class="btn-secondary hotkey-btn" id="btnCapStart" type="button">F4</button>
+                </div>
+                <div class="setting-row">
+                  <label>বন্ধ করে টাইপ করার কী:</label>
+                  <button class="btn-secondary hotkey-btn" id="btnCapStop" type="button">F9</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 4: Typing & Smart Cleanup -->
+            <div class="setting-card">
+              <span class="section-title">টাইপিং, স্মার্ট ক্লিনআপ ও যতিচিহ্ন</span>
+              <label class="chk-row">
+                <input type="checkbox" id="setSmartCleanup" />
+                <span>স্মার্ট ক্লিনআপ: কথার পুনরাবৃত্তি ও জড়তা বাদ দিয়ে গুছিয়ে টাইপ করো</span>
+              </label>
+              <label class="chk-row">
+                <input type="checkbox" id="setSmartPunct" />
+                <span>স্মার্ট বাংলা যতিচিহ্ন চালু রাখো</span>
+              </label>
+              <span class="muted-text">উদাহরণ: “দাঁড়ি” → ।  |  “কমা” → ,  |  “প্রশ্নবোধক” → ?  |  “নতুন লাইন” → Enter</span>
+              <label class="chk-row">
+                <input type="checkbox" id="setAppendSpace" />
+                <span>প্রতিবার টাইপ করার পর শেষে স্পেস যুক্ত করো</span>
+              </label>
+              <div class="setting-row">
+                <label>ক্লিপবোর্ড রিস্টোর ডিলে:</label>
+                <select class="field-select" id="setPasteDelay">
+                  <option value="80">80 ms (দ্রুত)</option>
+                  <option value="120">120 ms (স্বাভাবিক)</option>
+                  <option value="200">200 ms</option>
+                  <option value="300">300 ms (নিরাপদ)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Card 5: Floating HUD & System -->
+            <div class="setting-card">
+              <span class="section-title">ভাসমান বার ও সিস্টেম</span>
+              <div class="setting-row">
+                <label>ভাসমান মিনি বার (HUD):</label>
+                <select class="field-select" id="setHudMode">
+                  <option value="always">সবসময় দেখাও</option>
+                  <option value="recording">শুধু রেকর্ডিংয়ের সময়</option>
+                  <option value="hidden">বন্ধ রাখো</option>
+                </select>
+              </div>
+              <div style="display: flex; justify-content: flex-end;">
+                <button class="small-btn" id="btnResetHud" type="button">ভাসমান বারের অবস্থান রিসেট</button>
+              </div>
+              <label class="chk-row">
+                <input type="checkbox" id="setMinimizeTray" />
+                <span>উইন্ডো বন্ধ (×) করলে সিস্টেম ট্রে-তে ব্যাকগ্রাউন্ডে চলবে</span>
+              </label>
+              <label class="chk-row">
+                <input type="checkbox" id="setAutoStart" />
+                <span>Windows চালু হলেই স্বয়ংক্রিয়ভাবে চালু হবে</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button class="btn-secondary" id="btnCancelSettings" type="button">বাতিল</button>
+            <button class="btn-primary" id="btnSaveSettings" type="button">সংরক্ষণ করুন</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./main.js"></script>
+</body>
+</html>
