@@ -8,7 +8,7 @@
 
 ## ডাউনলোড (Release Build)
 
-ডান পাশের **[Releases](https://github.com/rafizulhasan/VoiceType-Rust/releases)** সেকশন থেকে **`BanglaVoiceType-Rust.exe`** (~6.7 MB) ডাউনলোড করে সরাসরি চালু করুন। কোনো Python, Qt বা অতিরিক্ত রানটাইম ইনস্টল করার প্রয়োজন নেই।
+ডান পাশের **[Releases](https://github.com/rafizulhasan/Bangla-Voice-Type/releases)** সেকশন থেকে **`BanglaVoiceType-Rust.exe`** (~6.7 MB) ডাউনলোড করে সরাসরি চালু করুন। কোনো Python, Qt বা অতিরিক্ত রানটাইম ইনস্টল করার প্রয়োজন নেই।
 
 ---
 
