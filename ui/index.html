@@ -27,6 +27,12 @@
         </div>
 
         <div class="title-actions">
+          <button class="icon-btn" id="btnRestartHeader" title="সার্ভিস রিস্টার্ট করুন">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
           <button class="icon-btn" id="btnTheme" title="থিম পরিবর্তন (ডার্ক / লাইট)"></button>
           <button class="icon-btn" id="btnSettings" title="সেটিংস">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -88,12 +94,25 @@
         <div class="feedback-line" id="feedbackLine">
           যেকোনো অ্যাপে কার্সর রেখে F4 চাপুন এবং কথা বলুন
         </div>
+
+        <div class="retry-bar" id="retryBar">
+          <select class="retry-select" id="retryEngineSelect" title="কোন ইঞ্জিন দিয়ে শেষ অডিও পুনরায় রূপান্তর করবেন">
+            <option value="">বর্তমান ইঞ্জিন</option>
+            <option value="gemini">Gemini AI</option>
+            <option value="groq">Groq Whisper</option>
+            <option value="google">Google Free</option>
+          </select>
+          <button class="small-btn retry-btn" id="btnRetryLast" type="button" title="শেষ রেকর্ড করা অডিও আবার না বলেই পুনরায় রূপান্তর করুন">
+            ↻ পুনরায় রূপান্তর
+          </button>
+        </div>
       </section>
 
       <!-- 3. Quick Controls Card -->
       <section class="card ctrl-card">
-        <div class="seg-row" id="langRow">
+        <div class="seg-row four-col" id="langRow">
           <button class="seg-btn" data-lang="bn-BD" title="বাংলা (বাংলাদেশ)">বাংলা (BD)</button>
+          <button class="seg-btn" data-lang="bn-en" title="বাংলা ও ইংরেজি মেশানো কথা (Code-Switching)">বাংলা+EN</button>
           <button class="seg-btn" data-lang="bn-IN" title="বাংলা (ভারত)">বাংলা (IN)</button>
           <button class="seg-btn" data-lang="en-US" title="English (US)">English</button>
         </div>
@@ -105,8 +124,9 @@
 
         <div class="chips-row">
           <button class="chip-btn" id="chipHud" title="স্ক্রিনে ভাসমান মিনি বার দেখান / লুকান">ভাসমান বার</button>
-          <button class="chip-btn" id="chipCleanup" title="কথার পুনরাবৃত্তি ও জড়তা বাদ দিয়ে গুছিয়ে টাইপ করুন">স্মার্ট ক্লিনআপ</button>
-          <button class="chip-btn" id="chipPunct" title="“দাঁড়ি” → ।, “কমা” → , স্বয়ংক্রিয় রূপান্তর">স্মার্ট যতিচিহ্ন</button>
+          <button class="chip-btn" id="chipTranslate" title="বাংলায় কথা বললে স্বয়ংক্রিয়ভাবে ইংরেজিতে অনুবাদ হয়ে টাইপ হবে">বাংলা → EN</button>
+          <button class="chip-btn" id="chipCleanup" title="কথার পুনরাবৃত্তি ও জড়তা বাদ দিয়ে গুছিয়ে টাইপ করুন">ক্লিনআপ</button>
+          <button class="chip-btn" id="chipPunct" title="“দাঁড়ি” → ।, “কমা” → , স্বয়ংক্রিয় রূপান্তর">যতিচিহ্ন</button>
           <button class="chip-btn compact" id="chipSound" title="শুরু ও শেষে মৃদু সাউন্ড কিউ">সাউন্ড</button>
         </div>
       </section>
@@ -125,7 +145,16 @@
       <!-- 5. Footer -->
       <footer class="footer">
         <span class="muted-text footer-mic" id="footerMic">মাইক্রোফোন: সিস্টেম ডিফল্ট মাইক্রোফোন</span>
-        <span class="muted-text" id="footerVersion">v2.0.0 • Rust</span>
+        <div class="footer-right">
+          <button class="restart-pill-btn" id="btnRestartFooter" title="অ্যাপ ও ভয়েস সার্ভিস পুনরায় চালু করুন">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+            <span>সার্ভিস রিস্টার্ট</span>
+          </button>
+          <span class="muted-text" id="footerVersion">v2.0.0 • Rust</span>
+        </div>
       </footer>
 
       <!-- Settings Modal -->
@@ -165,6 +194,10 @@
                 </div>
                 <span class="key-status" id="setKeyStatus"></span>
               </div>
+              <label class="chk-row">
+                <input type="checkbox" id="setAutoFallback" />
+                <span>অটো-ফলব্যাক: প্রাথমিক ইঞ্জিন ব্যস্ত বা ব্যর্থ হলে স্বয়ংক্রিয়ভাবে পরের ইঞ্জিন ব্যবহার করো</span>
+              </label>
             </div>
 
             <!-- Card 2: Mic & Recording -->
@@ -207,12 +240,16 @@
                   <span>সিঙ্গেল টগল কী</span>
                 </label>
                 <label class="radio-row">
+                  <input type="radio" name="hotkeyMode" value="ptt" id="rbHotkeyPtt" />
+                  <span>পুশ-টু-টক (চাপ দিয়ে ধরে কথা বলুন)</span>
+                </label>
+                <label class="radio-row">
                   <input type="radio" name="hotkeyMode" value="dual" id="rbHotkeyDual" />
                   <span>ডুয়াল কী (শুরু / বন্ধ আলাদা)</span>
                 </label>
               </div>
               <div class="setting-row" id="rowToggleHotkey">
-                <label>শুরু ও বন্ধ করার কী:</label>
+                <label id="lblToggleHotkey">শুরু ও বন্ধ করার কী:</label>
                 <button class="btn-secondary hotkey-btn" id="btnCapToggle" type="button">F4</button>
               </div>
               <div id="rowDualHotkeys" style="display: none; flex-direction: column; gap: 7px;">
@@ -225,6 +262,11 @@
                   <button class="btn-secondary hotkey-btn" id="btnCapStop" type="button">F9</button>
                 </div>
               </div>
+              <div class="setting-row" style="padding-top: 3px; border-top: 1px solid var(--border-subtle);">
+                <label>সিলেক্টেড টেক্সট ভয়েস এডিট কী:</label>
+                <button class="btn-secondary hotkey-btn" id="btnCapRewrite" type="button">Ctrl + Shift + F4</button>
+              </div>
+              <span class="muted-text">যেকোনো অ্যাপে লেখা সিলেক্ট করে এই কী চেপে কমান্ড বলুন (যেমন: “ফরমাল করো”, “বুলেট পয়েন্ট করো”, “ইংরেজিতে অনুবাদ করো”)।</span>
             </div>
 
             <!-- Card 4: Typing & Smart Cleanup -->
@@ -238,11 +280,33 @@
                 <input type="checkbox" id="setSmartPunct" />
                 <span>স্মার্ট বাংলা যতিচিহ্ন চালু রাখো</span>
               </label>
-              <span class="muted-text">উদাহরণ: “দাঁড়ি” → ।  |  “কমা” → ,  |  “প্রশ্নবোধক” → ?  |  “নতুন লাইন” → Enter</span>
+              <label class="chk-row">
+                <input type="checkbox" id="setAppAwareTone" />
+                <span>অ্যাক্টিভ অ্যাপ-অ্যাওয়ার টোন (Word/Mail-এ ফরমাল, Chat-এ সহজ, VS Code-এ কোড-বান্ধব)</span>
+              </label>
+              <span class="muted-text">উদাহরণ: “দাঁড়ি” / “ফুল স্টপ” → ।  |  “কমা” → ,  |  “প্রশ্নবোধক” → ?  |  “নতুন লাইন” → Enter</span>
+              <div class="dict-box">
+                <label for="setCustomDict" style="font-size: 12px; font-weight: 600;">ব্যক্তিগত অভিধান (কাস্টম শব্দ ও বানান সংশোধন):</label>
+                <textarea class="field-textarea" id="setCustomDict" rows="3" placeholder="প্রতি লাইনে একটি শব্দ বা সংশোধন লিখুন, যেমন:&#10;ভাঙ্গা, ফরিদপুর, Tauri&#10;ভঙ্গা => ভাঙ্গা"></textarea>
+                <span class="muted-text">নাম, এলাকার নাম বা টেকনিক্যাল শব্দ দিন; ভুল বানান ঠিক করতে <code>ভুল =&gt; সঠিক</code> ফরম্যাট ব্যবহার করুন।</span>
+              </div>
+              <div class="dict-box">
+                <label for="setVoiceMacros" style="font-size: 12px; font-weight: 600;">ভয়েস ম্যাক্রো / স্নিপেট (দ্রুত টেমপ্লেট পেস্ট):</label>
+                <textarea class="field-textarea" id="setVoiceMacros" rows="3" placeholder="ট্রিগার => পুরো লেখা (নতুন লাইনের জন্য \n), যেমন:&#10;আমার ঠিকানা => ভাঙ্গা, ফরিদপুর, বাংলাদেশ&#10;ধন্যবাদ সিগনেচার => ধন্যবাদান্তে,\nরাফিজ"></textarea>
+                <span class="muted-text">শুধু ট্রিগার বা “ম্যাক্রো &lt;ট্রিগার&gt;” বললেই সংরক্ষিত টেমপ্লেট সরাসরি পেস্ট হয়ে যাবে।</span>
+              </div>
               <label class="chk-row">
                 <input type="checkbox" id="setAppendSpace" />
                 <span>প্রতিবার টাইপ করার পর শেষে স্পেস যুক্ত করো</span>
               </label>
+              <div class="setting-row">
+                <label>টাইপিং পদ্ধতি:</label>
+                <select class="field-select" id="setTypingMode">
+                  <option value="smart">স্মার্ট (ছোট বাক্যে ডাইরেক্ট Unicode + লম্বা লেখায় রিচ-ক্লিপবোর্ড)</option>
+                  <option value="unicode">ডাইরেক্ট Unicode (ক্লিপবোর্ড একদম স্পর্শ করবে না)</option>
+                  <option value="clipboard">রিচ ক্লিপবোর্ড পেস্ট (ছবি/ফাইল ব্যাকআপসহ Ctrl+V)</option>
+                </select>
+              </div>
               <div class="setting-row">
                 <label>ক্লিপবোর্ড রিস্টোর ডিলে:</label>
                 <select class="field-select" id="setPasteDelay">
@@ -265,8 +329,13 @@
                   <option value="hidden">বন্ধ রাখো</option>
                 </select>
               </div>
-              <div style="display: flex; justify-content: flex-end;">
+              <label class="chk-row">
+                <input type="checkbox" id="setHudPreview" />
+                <span>ভাসমান বারে লাইভ প্রিভিউ বাবল দেখাও</span>
+              </label>
+              <div style="display: flex; justify-content: flex-end; gap: 8px;">
                 <button class="small-btn" id="btnResetHud" type="button">ভাসমান বারের অবস্থান রিসেট</button>
+                <button class="small-btn" id="btnRestartSettings" type="button">↻ সার্ভিস রিস্টার্ট</button>
               </div>
               <label class="chk-row">
                 <input type="checkbox" id="setMinimizeTray" />

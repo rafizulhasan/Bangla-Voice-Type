@@ -3,6 +3,7 @@ const { listen } = window.__TAURI__.event;
 const { getCurrentWindow } = window.__TAURI__.window;
 
 const pill = document.getElementById("hudPill");
+const bubble = document.getElementById("hudBubble");
 const micBtn = document.getElementById("hudMicBtn");
 const micSvg = document.getElementById("hudMicSvg");
 const cancelBtn = document.getElementById("hudCancelBtn");
@@ -11,6 +12,49 @@ const btnSingle = document.getElementById("hudBtnSingle");
 
 let curState = "idle";
 let curMode = "single";
+let previewEnabled = true;
+let translateMode = false;
+let isRewrite = false;
+let bubbleVisible = false;
+let bubbleHideTimer = null;
+
+function syncHudSize() {
+  const baseW = curState === "recording" ? 170 : 140;
+  if (bubbleVisible) {
+    invoke("resize_hud", { width: Math.max(baseW, 300), height: 88 });
+  } else {
+    invoke("resize_hud", { width: baseW, height: 50 });
+  }
+}
+
+function showBubble(text, { persist = false, rewrite = false } = {}) {
+  if (!previewEnabled || !text) return;
+  if (bubbleHideTimer) {
+    clearTimeout(bubbleHideTimer);
+    bubbleHideTimer = null;
+  }
+  bubble.textContent = text;
+  bubble.classList.add("visible");
+  bubble.classList.toggle("rewrite", !!rewrite);
+  bubbleVisible = true;
+  syncHudSize();
+  if (!persist) {
+    bubbleHideTimer = setTimeout(() => {
+      hideBubble();
+    }, 3600);
+  }
+}
+
+function hideBubble() {
+  if (bubbleHideTimer) {
+    clearTimeout(bubbleHideTimer);
+    bubbleHideTimer = null;
+  }
+  if (!bubbleVisible) return;
+  bubble.classList.remove("visible", "rewrite");
+  bubbleVisible = false;
+  syncHudSize();
+}
 
 function renderHudIcon(state) {
   if (state === "recording") {
@@ -24,16 +68,32 @@ function renderHudIcon(state) {
 
 function applyHudState(state) {
   curState = state;
-  pill.classList.remove("recording", "processing");
+  pill.classList.remove("recording", "processing", "silent-warn", "rewrite");
   if (state === "recording") {
     pill.classList.add("recording");
-    invoke("resize_hud", { width: 170, height: 50 });
+    if (isRewrite) {
+      pill.classList.add("rewrite");
+      showBubble("ভয়েস এডিট — নির্দেশনা বলুন...", { persist: true, rewrite: true });
+    } else if (translateMode) {
+      showBubble("বাংলা → EN শুনছি...", { persist: true });
+    } else {
+      syncHudSize();
+    }
   } else if (state === "processing") {
     pill.classList.add("processing");
-    invoke("resize_hud", { width: 140, height: 50 });
+    if (isRewrite) {
+      pill.classList.add("rewrite");
+      showBubble("সিলেক্টেড টেক্সট এডিট হচ্ছে...", { persist: true, rewrite: true });
+    } else {
+      syncHudSize();
+    }
   } else {
     micBtn.style.boxShadow = "none";
-    invoke("resize_hud", { width: 140, height: 50 });
+    if (bubbleVisible && !bubbleHideTimer) {
+      hideBubble();
+    } else {
+      syncHudSize();
+    }
   }
   renderHudIcon(state);
 }
@@ -42,8 +102,13 @@ function applyHudConfig(cfg) {
   if (!cfg) return;
   document.documentElement.setAttribute("data-theme", cfg.theme === "light" ? "light" : "dark");
   curMode = cfg.dictation_mode === "continuous" ? "continuous" : "single";
+  previewEnabled = cfg.hud_preview_bubble !== false;
+  translateMode = !!cfg.translate_to_english;
   btnLive.classList.toggle("active", curMode === "continuous");
   btnSingle.classList.toggle("active", curMode !== "continuous");
+  if (!previewEnabled) {
+    hideBubble();
+  }
 }
 
 micBtn.addEventListener("click", (e) => {
@@ -86,7 +151,39 @@ async function initHud() {
   applyHudState(boot.engine_state);
 
   await listen("config-updated", (e) => applyHudConfig(e.payload));
+  await listen("rewrite-mode", (e) => {
+    isRewrite = !!e.payload;
+    if (curState === "recording") {
+      applyHudState("recording");
+    }
+  });
   await listen("engine-state", (e) => applyHudState(e.payload));
+  await listen("transcription-done", (e) => {
+    const payload = e.payload || {};
+    const raw = String(payload.text || "").replace(/\s+/g, " ").trim();
+    if (!raw) return;
+    const prefix = payload.is_rewrite
+      ? "✦ "
+      : payload.translated
+        ? "EN: "
+        : payload.macro_expanded
+          ? "⚡ "
+          : "✓ ";
+    const snippet = raw.length > 56 ? `${raw.slice(0, 55)}…` : raw;
+    showBubble(`${prefix}${snippet}`, { persist: false, rewrite: !!payload.is_rewrite });
+  });
+  await listen("mic-silent-warning", (e) => {
+    const warn = !!e.payload && curState === "recording";
+    pill.classList.toggle("silent-warn", warn);
+    micBtn.title = warn
+      ? "মাইক্রোফোন থেকে কোনো শব্দ আসছে না — মিউট চেক করুন!"
+      : "রেকর্ডিং শুরু / বন্ধ";
+    if (warn) {
+      showBubble("মাইক্রোফোনে শব্দ আসছে না — মিউট চেক করুন!", { persist: true });
+    } else if (curState === "recording" && !isRewrite && !translateMode) {
+      hideBubble();
+    }
+  });
   await listen("audio-levels", (e) => {
     if (curState !== "recording" || !Array.isArray(e.payload) || !e.payload.length) return;
     const avg = e.payload.reduce((a, b) => a + b, 0) / e.payload.length;

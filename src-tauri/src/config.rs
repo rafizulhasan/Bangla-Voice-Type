@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+use crate::win32_helpers::{dpapi_decrypt_string, dpapi_encrypt_string, is_dpapi_encrypted};
+
 pub const APP_NAME: &str = "বাংলা ভয়েস টাইপ";
 pub const APP_NAME_EN: &str = "BanglaVoiceTypeRust";
 pub const APP_VERSION: &str = "2.0.0";
@@ -26,14 +28,22 @@ pub struct AppConfig {
     pub toggle_hotkey: String,
     pub start_hotkey: String,
     pub stop_hotkey: String,
+    pub rewrite_hotkey: String,
     pub input_device_name: Option<String>,
     pub theme: String,
     pub hud_mode: String,
+    pub hud_preview_bubble: bool,
     pub hud_x: Option<i32>,
     pub hud_y: Option<i32>,
     pub sound_cues: bool,
     pub smart_punctuation: bool,
     pub smart_cleanup: bool,
+    pub auto_fallback: bool,
+    pub app_aware_tone: bool,
+    pub translate_to_english: bool,
+    pub custom_dictionary: String,
+    pub voice_macros: String,
+    pub typing_mode: String,
     pub append_space: bool,
     pub paste_delay_ms: u64,
     pub minimize_to_tray: bool,
@@ -55,14 +65,22 @@ impl Default for AppConfig {
             toggle_hotkey: "F4".to_string(),
             start_hotkey: "F4".to_string(),
             stop_hotkey: "F9".to_string(),
+            rewrite_hotkey: "Control+Shift+F4".to_string(),
             input_device_name: None,
             theme: "dark".to_string(),
             hud_mode: "always".to_string(),
+            hud_preview_bubble: true,
             hud_x: None,
             hud_y: None,
             sound_cues: true,
             smart_punctuation: true,
             smart_cleanup: true,
+            auto_fallback: true,
+            app_aware_tone: true,
+            translate_to_english: false,
+            custom_dictionary: String::new(),
+            voice_macros: String::new(),
+            typing_mode: "smart".to_string(),
             append_space: true,
             paste_delay_ms: 120,
             minimize_to_tray: true,
@@ -101,13 +119,42 @@ impl AppConfig {
                 if !matches!(cfg.dictation_mode.as_str(), "single" | "continuous") {
                     cfg.dictation_mode = "single".to_string();
                 }
+                if !matches!(cfg.hotkey_mode.as_str(), "toggle" | "dual" | "ptt") {
+                    cfg.hotkey_mode = "toggle".to_string();
+                }
+                if !matches!(cfg.typing_mode.as_str(), "smart" | "unicode" | "clipboard") {
+                    cfg.typing_mode = "smart".to_string();
+                }
                 if !matches!(cfg.theme.as_str(), "dark" | "light") {
                     cfg.theme = "dark".to_string();
                 }
                 if !matches!(cfg.hud_mode.as_str(), "always" | "recording" | "hidden") {
                     cfg.hud_mode = "always".to_string();
                 }
+                cfg.continuous_pause_sec = cfg.continuous_pause_sec.clamp(0.75, 3.5);
+                cfg.auto_stop_silence_sec = cfg.auto_stop_silence_sec.clamp(0.0, 15.0);
+                cfg.paste_delay_ms = cfg.paste_delay_ms.clamp(60, 500);
                 cfg.history.truncate(40);
+
+                // Transparently decrypt DPAPI-protected keys and migrate legacy plaintext keys on disk
+                let mut needs_encrypt_migration = false;
+                if !cfg.groq_api_key.trim().is_empty() {
+                    if is_dpapi_encrypted(&cfg.groq_api_key) {
+                        cfg.groq_api_key = dpapi_decrypt_string(&cfg.groq_api_key).unwrap_or_default();
+                    } else {
+                        needs_encrypt_migration = true;
+                    }
+                }
+                if !cfg.gemini_api_key.trim().is_empty() {
+                    if is_dpapi_encrypted(&cfg.gemini_api_key) {
+                        cfg.gemini_api_key = dpapi_decrypt_string(&cfg.gemini_api_key).unwrap_or_default();
+                    } else {
+                        needs_encrypt_migration = true;
+                    }
+                }
+                if needs_encrypt_migration {
+                    cfg.save();
+                }
                 cfg
             }
             Err(_) => Self::default(),
@@ -116,8 +163,31 @@ impl AppConfig {
 
     pub fn save(&mut self) {
         self.history.truncate(40);
+        self.continuous_pause_sec = self.continuous_pause_sec.clamp(0.75, 3.5);
+        self.auto_stop_silence_sec = self.auto_stop_silence_sec.clamp(0.0, 15.0);
+        self.paste_delay_ms = self.paste_delay_ms.clamp(60, 500);
+        if !matches!(self.hotkey_mode.as_str(), "toggle" | "dual" | "ptt") {
+            self.hotkey_mode = "toggle".to_string();
+        }
+        if !matches!(self.typing_mode.as_str(), "smart" | "unicode" | "clipboard") {
+            self.typing_mode = "smart".to_string();
+        }
+
+        // Encrypt API keys with Windows DPAPI on disk while keeping in-memory struct decrypted
+        let mut disk_copy = self.clone();
+        if !disk_copy.groq_api_key.trim().is_empty() {
+            if let Ok(enc) = dpapi_encrypt_string(&disk_copy.groq_api_key) {
+                disk_copy.groq_api_key = enc;
+            }
+        }
+        if !disk_copy.gemini_api_key.trim().is_empty() {
+            if let Ok(enc) = dpapi_encrypt_string(&disk_copy.gemini_api_key) {
+                disk_copy.gemini_api_key = enc;
+            }
+        }
+
         let path = get_config_path();
-        if let Ok(json) = serde_json::to_string_pretty(self) {
+        if let Ok(json) = serde_json::to_string_pretty(&disk_copy) {
             let _ = fs::write(path, json);
         }
     }

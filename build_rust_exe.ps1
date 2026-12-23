@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
-$running = Get-Process -Name "bangla-voice-type", "BanglaVoiceType" -ErrorAction SilentlyContinue
+$running = Get-Process -Name "bangla-voice-type*", "BanglaVoiceType*" -ErrorAction SilentlyContinue
 if ($running) {
     Write-Host "Stopping running BanglaVoiceType process..." -ForegroundColor Yellow
     $running | Stop-Process -Force

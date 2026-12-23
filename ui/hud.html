@@ -50,8 +50,45 @@
     }
 
     .hud-wrap {
-      display: inline-flex;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
       padding: 3px;
+    }
+
+    .hud-bubble {
+      display: none;
+      max-width: 288px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      border-radius: 11px;
+      padding: 5px 10px;
+      color: var(--text-pri);
+      font-family: "Hind Siliguri", "Nirmala UI", "Segoe UI", sans-serif;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .hud-bubble.visible {
+      display: block;
+    }
+
+    .hud-bubble.rewrite {
+      border-color: #a855f7;
+      color: #e9d5ff;
+    }
+
+    [data-theme="light"] .hud-bubble.rewrite {
+      color: #6b21a8;
     }
 
     .hud-pill {
@@ -77,8 +114,18 @@
       box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.24);
     }
 
+    .hud-pill.rewrite {
+      border-color: #a855f7;
+      box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.32);
+    }
+
     .hud-pill.processing {
       border-color: var(--processing);
+    }
+
+    .hud-pill.silent-warn {
+      border-color: var(--processing);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.38);
     }
 
     .hud-mic {
@@ -168,6 +215,7 @@
 </head>
 <body>
   <div class="hud-wrap">
+    <div class="hud-bubble" id="hudBubble"></div>
     <div class="hud-pill" id="hudPill">
       <!-- 1. Primary Compact Mic / Stop Icon -->
       <button class="hud-mic" id="hudMicBtn" title="রেকর্ডিং শুরু / বন্ধ (F4)">

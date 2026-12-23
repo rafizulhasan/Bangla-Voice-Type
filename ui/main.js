@@ -9,18 +9,28 @@ const ENGINE_LABELS = {
 
 const LANG_LABELS = {
   "bn-BD": "বাংলা (BD)",
+  "bn-en": "বাংলা + EN",
   "bn-IN": "বাংলা (IN)",
   "en-US": "English",
 };
 
+const TONE_LABELS = {
+  casual: "চ্যাট টোন",
+  formal: "ফরমাল টোন",
+  code: "কোড মোড",
+};
+
 let appConfig = null;
 let engineState = "idle";
+let isRewriteMode = false;
+let activeTone = "neutral";
 let devices = [];
+let hasLastAudio = false;
 let feedbackTimer = null;
 let durationSec = 0;
 
 // Settings transient state
-let capKeys = { toggle: "F4", start: "F4", stop: "F9" };
+let capKeys = { toggle: "F4", start: "F4", stop: "F9", rewrite: "Control+Shift+F4" };
 let activeCaptureTarget = null;
 
 // Build 24 waveform bars
@@ -100,17 +110,26 @@ function renderStatus() {
     stage.classList.add("recording");
     waveformEl.classList.add("recording");
     cancelBtn.classList.add("visible");
-    statusText.textContent = `${isLive ? "লাইভ" : "শুনছি"} ${formatTimer(durationSec)}`;
+    const recLabel = isRewriteMode ? "ভয়েস এডিট" : isLive ? "লাইভ" : "শুনছি";
+    statusText.textContent = `${recLabel} ${formatTimer(durationSec)}`;
   } else if (engineState === "processing") {
     pill.classList.add("processing");
     stage.classList.add("processing");
     waveformEl.classList.add("processing");
-    statusText.textContent = "রূপান্তর হচ্ছে...";
+    statusText.textContent = isRewriteMode ? "এডিট হচ্ছে..." : "রূপান্তর হচ্ছে...";
   } else {
-    statusText.textContent = isLive ? "লাইভ প্রস্তুত" : "প্রস্তুত";
+    statusText.textContent = appConfig.translate_to_english
+      ? "বাংলা → EN প্রস্তুত"
+      : isLive
+        ? "লাইভ প্রস্তুত"
+        : "প্রস্তুত";
   }
 
   updateMicIcon(engineState);
+  const retryBar = document.getElementById("retryBar");
+  if (retryBar) {
+    retryBar.classList.toggle("visible", hasLastAudio && engineState === "idle");
+  }
 }
 
 function showFeedback(text, kind = "default", persist = false) {
@@ -138,10 +157,14 @@ function resetFeedback() {
       : formatHotkey(appConfig.toggle_hotkey);
   const el = document.getElementById("feedbackLine");
   el.className = "feedback-line";
-  el.textContent =
-    appConfig.dictation_mode === "continuous"
-      ? `লাইভ মোড: ${hk} চেপে কথা বলতে থাকুন — প্রতি বাক্যে অটো-টাইপ হবে`
-      : `যেকোনো অ্যাপে কার্সর রেখে ${hk} চাপুন এবং কথা বলুন`;
+  if (appConfig.hotkey_mode === "ptt") {
+    el.textContent = `পুশ-টু-টক: ${hk} চেপে ধরে কথা বলুন — ছেড়ে দিলেই টাইপ হয়ে যাবে`;
+  } else {
+    el.textContent =
+      appConfig.dictation_mode === "continuous"
+        ? `লাইভ মোড: ${hk} চেপে কথা বলতে থাকুন — প্রতি বাক্যে অটো-টাইপ হবে`
+        : `যেকোনো অ্যাপে কার্সর রেখে ${hk} চাপুন এবং কথা বলুন`;
+  }
 }
 
 function renderConfig() {
@@ -157,7 +180,9 @@ function renderConfig() {
   document.getElementById("shortcutPill").textContent =
     appConfig.hotkey_mode === "dual"
       ? `${formatHotkey(appConfig.start_hotkey)} / ${formatHotkey(appConfig.stop_hotkey)}`
-      : formatHotkey(appConfig.toggle_hotkey);
+      : appConfig.hotkey_mode === "ptt"
+        ? `Hold ${formatHotkey(appConfig.toggle_hotkey)}`
+        : formatHotkey(appConfig.toggle_hotkey);
 
   document.querySelectorAll("#langRow .seg-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.lang === appConfig.language);
@@ -168,6 +193,7 @@ function renderConfig() {
   });
 
   document.getElementById("chipHud").classList.toggle("active", appConfig.hud_mode !== "hidden");
+  document.getElementById("chipTranslate").classList.toggle("active", !!appConfig.translate_to_english);
   document.getElementById("chipCleanup").classList.toggle("active", !!appConfig.smart_cleanup);
   document.getElementById("chipPunct").classList.toggle("active", !!appConfig.smart_punctuation);
   document.getElementById("chipSound").classList.toggle("active", !!appConfig.sound_cues);
@@ -294,8 +320,13 @@ function updateSettingsEngineUI() {
 
 function updateHotkeyRowsUI() {
   const isDual = document.getElementById("rbHotkeyDual").checked;
+  const isPtt = document.getElementById("rbHotkeyPtt").checked;
   document.getElementById("rowToggleHotkey").style.display = isDual ? "none" : "flex";
   document.getElementById("rowDualHotkeys").style.display = isDual ? "flex" : "none";
+  const lbl = document.getElementById("lblToggleHotkey");
+  if (lbl) {
+    lbl.textContent = isPtt ? "চেপে ধরে কথা বলার কী (Push-to-Talk):" : "শুরু ও বন্ধ করার কী:";
+  }
 }
 
 async function openSettingsModal(initialEngine = null) {
@@ -317,6 +348,8 @@ async function openSettingsModal(initialEngine = null) {
 
   if (appConfig.hotkey_mode === "dual") {
     document.getElementById("rbHotkeyDual").checked = true;
+  } else if (appConfig.hotkey_mode === "ptt") {
+    document.getElementById("rbHotkeyPtt").checked = true;
   } else {
     document.getElementById("rbHotkeyToggle").checked = true;
   }
@@ -324,16 +357,24 @@ async function openSettingsModal(initialEngine = null) {
     toggle: appConfig.toggle_hotkey || "F4",
     start: appConfig.start_hotkey || "F4",
     stop: appConfig.stop_hotkey || "F9",
+    rewrite: appConfig.rewrite_hotkey || "Control+Shift+F4",
   };
   document.getElementById("btnCapToggle").textContent = formatHotkey(capKeys.toggle);
   document.getElementById("btnCapStart").textContent = formatHotkey(capKeys.start);
   document.getElementById("btnCapStop").textContent = formatHotkey(capKeys.stop);
+  document.getElementById("btnCapRewrite").textContent = formatHotkey(capKeys.rewrite);
 
   document.getElementById("setSmartCleanup").checked = !!appConfig.smart_cleanup;
   document.getElementById("setSmartPunct").checked = !!appConfig.smart_punctuation;
+  document.getElementById("setAppAwareTone").checked = appConfig.app_aware_tone !== false;
+  document.getElementById("setAutoFallback").checked = appConfig.auto_fallback !== false;
+  document.getElementById("setCustomDict").value = appConfig.custom_dictionary || "";
+  document.getElementById("setVoiceMacros").value = appConfig.voice_macros || "";
+  document.getElementById("setTypingMode").value = appConfig.typing_mode || "smart";
   document.getElementById("setAppendSpace").checked = !!appConfig.append_space;
   document.getElementById("setPasteDelay").value = String(appConfig.paste_delay_ms || 120);
   document.getElementById("setHudMode").value = appConfig.hud_mode || "always";
+  document.getElementById("setHudPreview").checked = appConfig.hud_preview_bubble !== false;
   document.getElementById("setMinimizeTray").checked = !!appConfig.minimize_to_tray;
   document.getElementById("setAutoStart").checked = !!appConfig.start_with_windows;
 
@@ -365,6 +406,7 @@ window.addEventListener("keydown", (e) => {
     toggle: document.getElementById("btnCapToggle"),
     start: document.getElementById("btnCapStart"),
     stop: document.getElementById("btnCapStop"),
+    rewrite: document.getElementById("btnCapRewrite"),
   };
   const btn = btnMap[activeCaptureTarget];
 
@@ -402,7 +444,24 @@ window.addEventListener("keydown", (e) => {
   activeCaptureTarget = null;
 });
 
+async function triggerServiceRestart() {
+  const hdrBtn = document.getElementById("btnRestartHeader");
+  const ftrBtn = document.getElementById("btnRestartFooter");
+  if (hdrBtn) hdrBtn.disabled = true;
+  if (ftrBtn) ftrBtn.disabled = true;
+  showFeedback("সার্ভিস রিস্টার্ট হচ্ছে — অনুগ্রহ করে অপেক্ষা করুন...", "active", true);
+  try {
+    await invoke("restart_service");
+  } catch (err) {
+    if (hdrBtn) hdrBtn.disabled = false;
+    if (ftrBtn) ftrBtn.disabled = false;
+    showFeedback(String(err), "error");
+  }
+}
+
 // Wire DOM events
+document.getElementById("btnRestartHeader").addEventListener("click", triggerServiceRestart);
+document.getElementById("btnRestartFooter").addEventListener("click", triggerServiceRestart);
 document.getElementById("btnTheme").addEventListener("click", () => invoke("toggle_theme"));
 document.getElementById("btnSettings").addEventListener("click", () => openSettingsModal());
 document.getElementById("btnMinimize").addEventListener("click", () => invoke("minimize_main_window"));
@@ -410,6 +469,16 @@ document.getElementById("btnClose").addEventListener("click", () => invoke("clos
 
 document.getElementById("btnMic").addEventListener("click", () => invoke("toggle_recording"));
 document.getElementById("btnCancelRec").addEventListener("click", () => invoke("cancel_recording"));
+document.getElementById("btnRetryLast").addEventListener("click", async () => {
+  const sel = document.getElementById("retryEngineSelect");
+  const picked = sel && sel.value ? sel.value : null;
+  try {
+    const info = await invoke("retry_last_audio", { engine: picked });
+    showFeedback(String(info), "active", true);
+  } catch (err) {
+    showFeedback(String(err), "error");
+  }
+});
 
 // Engine Switcher Popup
 const engineMenu = document.getElementById("engineMenu");
@@ -462,6 +531,12 @@ document.querySelectorAll("#modeRow .seg-btn").forEach((btn) => {
 });
 
 document.getElementById("chipHud").addEventListener("click", () => invoke("toggle_hud_quick"));
+document.getElementById("chipTranslate").addEventListener("click", () =>
+  invoke("set_quick_flag", {
+    key: "translate_to_english",
+    value: !appConfig.translate_to_english,
+  })
+);
 document.getElementById("chipCleanup").addEventListener("click", () =>
   invoke("set_quick_flag", { key: "smart_cleanup", value: !appConfig.smart_cleanup })
 );
@@ -479,10 +554,12 @@ document.getElementById("btnCloseSettings").addEventListener("click", closeSetti
 document.getElementById("btnCancelSettings").addEventListener("click", closeSettingsModal);
 document.getElementById("setEngine").addEventListener("change", updateSettingsEngineUI);
 document.getElementById("rbHotkeyToggle").addEventListener("change", updateHotkeyRowsUI);
+document.getElementById("rbHotkeyPtt").addEventListener("change", updateHotkeyRowsUI);
 document.getElementById("rbHotkeyDual").addEventListener("change", updateHotkeyRowsUI);
 document.getElementById("btnCapToggle").addEventListener("click", (e) => beginHotkeyCapture("toggle", e.currentTarget));
 document.getElementById("btnCapStart").addEventListener("click", (e) => beginHotkeyCapture("start", e.currentTarget));
 document.getElementById("btnCapStop").addEventListener("click", (e) => beginHotkeyCapture("stop", e.currentTarget));
+document.getElementById("btnCapRewrite").addEventListener("click", (e) => beginHotkeyCapture("rewrite", e.currentTarget));
 
 document.getElementById("btnToggleKeyVis").addEventListener("click", (e) => {
   const groqIn = document.getElementById("setGroqKey");
@@ -527,6 +604,7 @@ document.getElementById("btnRefreshMic").addEventListener("click", async () => {
 });
 
 document.getElementById("btnResetHud").addEventListener("click", () => invoke("reset_hud_position"));
+document.getElementById("btnRestartSettings").addEventListener("click", triggerServiceRestart);
 
 document.getElementById("btnSaveSettings").addEventListener("click", async () => {
   const micVal = document.getElementById("setMic").value;
@@ -539,15 +617,26 @@ document.getElementById("btnSaveSettings").addEventListener("click", async () =>
     continuous_pause_sec: parseFloat(document.getElementById("setLivePause").value) || 1.3,
     auto_stop_silence_sec: parseFloat(document.getElementById("setAutoStop").value) || 0.0,
     sound_cues: document.getElementById("setSoundCues").checked,
-    hotkey_mode: document.getElementById("rbHotkeyDual").checked ? "dual" : "toggle",
+    hotkey_mode: document.getElementById("rbHotkeyDual").checked
+      ? "dual"
+      : document.getElementById("rbHotkeyPtt").checked
+        ? "ptt"
+        : "toggle",
     toggle_hotkey: capKeys.toggle,
     start_hotkey: capKeys.start,
     stop_hotkey: capKeys.stop,
+    rewrite_hotkey: capKeys.rewrite,
     smart_cleanup: document.getElementById("setSmartCleanup").checked,
     smart_punctuation: document.getElementById("setSmartPunct").checked,
+    app_aware_tone: document.getElementById("setAppAwareTone").checked,
+    auto_fallback: document.getElementById("setAutoFallback").checked,
+    custom_dictionary: document.getElementById("setCustomDict").value,
+    voice_macros: document.getElementById("setVoiceMacros").value,
+    typing_mode: document.getElementById("setTypingMode").value,
     append_space: document.getElementById("setAppendSpace").checked,
     paste_delay_ms: parseInt(document.getElementById("setPasteDelay").value, 10) || 120,
     hud_mode: document.getElementById("setHudMode").value,
+    hud_preview_bubble: document.getElementById("setHudPreview").checked,
     minimize_to_tray: document.getElementById("setMinimizeTray").checked,
     start_with_windows: document.getElementById("setAutoStart").checked,
   };
@@ -568,12 +657,27 @@ async function init() {
   appConfig = boot.config;
   engineState = boot.engine_state;
   devices = boot.devices;
-  document.getElementById("footerVersion").textContent = `v${boot.version} • Rust`;
+  hasLastAudio = !!boot.has_last_audio;
+  document.getElementById("footerVersion").textContent = `v${boot.version}`;
   renderConfig();
+
+  await listen("last-audio-ready", (e) => {
+    hasLastAudio = !!e.payload;
+    renderStatus();
+  });
 
   await listen("config-updated", (e) => {
     appConfig = e.payload;
     renderConfig();
+  });
+
+  await listen("rewrite-mode", (e) => {
+    isRewriteMode = !!e.payload;
+    renderStatus();
+  });
+
+  await listen("active-tone", (e) => {
+    activeTone = String(e.payload || "neutral");
   });
 
   await listen("engine-state", (e) => {
@@ -581,16 +685,25 @@ async function init() {
     if (engineState === "recording") {
       durationSec = 0;
       renderStatus();
+      const toneNote = TONE_LABELS[activeTone] ? ` [${TONE_LABELS[activeTone]}]` : "";
       showFeedback(
-        appConfig?.dictation_mode === "continuous"
-          ? "লাইভ শুনছি — কথা বলুন, প্রতিটি বাক্য শেষে সাথে সাথে টাইপ হবে..."
-          : "বাংলায় পরিষ্কার করে কথা বলুন...",
+        isRewriteMode
+          ? "ভয়েস এডিট শুনছি — সিলেক্টেড টেক্সট কী করতে হবে বলুন..."
+          : appConfig?.translate_to_english
+            ? `বাংলা → English শুনছি${toneNote} — বাংলায় বলুন, ইংরেজিতে টাইপ হবে...`
+            : appConfig?.dictation_mode === "continuous"
+              ? `লাইভ শুনছি${toneNote} — কথা বলুন, প্রতিটি বাক্য শেষে সাথে সাথে টাইপ হবে...`
+              : `বাংলায় পরিষ্কার করে কথা বলুন${toneNote}...`,
         "active",
         true
       );
     } else if (engineState === "processing") {
       renderStatus();
-      showFeedback("কথা টেক্সটে রূপান্তর হচ্ছে...", "active", true);
+      showFeedback(
+        isRewriteMode ? "সিলেক্টেড টেক্সট এডিট হচ্ছে..." : "কথা টেক্সটে রূপান্তর হচ্ছে...",
+        "active",
+        true
+      );
     } else {
       renderStatus();
       resetFeedback();
@@ -610,7 +723,11 @@ async function init() {
   await listen("recording-duration", (e) => {
     if (engineState === "recording") {
       durationSec = Number(e.payload) || 0;
-      const prefix = appConfig?.dictation_mode === "continuous" ? "লাইভ" : "শুনছি";
+      const prefix = isRewriteMode
+        ? "ভয়েস এডিট"
+        : appConfig?.dictation_mode === "continuous"
+          ? "লাইভ"
+          : "শুনছি";
       document.getElementById("statusText").textContent = `${prefix} ${formatTimer(durationSec)}`;
     }
   });
@@ -626,11 +743,52 @@ async function init() {
   });
 
   await listen("transcription-done", (e) => {
-    const { is_chunk, pasted } = e.payload;
-    if (!pasted) {
-      showFeedback("ক্লিপবোর্ডে কপি হয়েছে — অন্য অ্যাপে কার্সর রেখে সরাসরি টাইপ করুন ✓", "success");
+    const { is_chunk, pasted, engine_used, fallback_from, is_rewrite, translated, macro_expanded } =
+      e.payload;
+    const fbNote = fallback_from
+      ? ` (${ENGINE_LABELS[fallback_from] || fallback_from} → ${ENGINE_LABELS[engine_used] || engine_used})`
+      : "";
+    if (is_rewrite) {
+      showFeedback(
+        pasted ? `ভয়েস এডিট সম্পন্ন ও রিপ্লেস হয়েছে ✓` : `ভয়েস এডিট ক্লিপবোর্ডে কপি হয়েছে ✓`,
+        "success"
+      );
+    } else if (macro_expanded) {
+      showFeedback(pasted ? `ভয়েস ম্যাক্রো পেস্ট হয়েছে ✓` : `ভয়েস ম্যাক্রো কপি হয়েছে ✓`, "success");
+    } else if (translated) {
+      showFeedback(
+        pasted
+          ? `বাংলা → English অনুবাদ টাইপ হয়েছে${fbNote} ✓`
+          : `বাংলা → English অনুবাদ কপি হয়েছে${fbNote} ✓`,
+        "success"
+      );
+    } else if (!pasted) {
+      showFeedback(`ক্লিপবোর্ডে কপি হয়েছে${fbNote} — অন্য অ্যাপে কার্সর রেখে সরাসরি টাইপ করুন ✓`, "success");
     } else {
-      showFeedback(is_chunk ? "লাইভ টাইপ হয়েছে ✓" : "সফলভাবে টাইপ হয়েছে ✓", "success");
+      showFeedback(
+        (is_chunk ? "লাইভ টাইপ হয়েছে" : "সফলভাবে টাইপ হয়েছে") + `${fbNote} ✓`,
+        "success"
+      );
+    }
+  });
+
+  await listen("mic-silent-warning", (e) => {
+    const isSilent = !!e.payload;
+    if (engineState !== "recording") return;
+    if (isSilent) {
+      showFeedback(
+        "কোনো শব্দ পাওয়া যাচ্ছে না — মাইক্রোফোন মিউট আছে কি না বা সঠিক মাইক সিলেক্ট আছে কি না দেখুন!",
+        "error",
+        true
+      );
+    } else {
+      showFeedback(
+        appConfig?.dictation_mode === "continuous"
+          ? "লাইভ শুনছি — কথা বলুন, প্রতিটি বাক্য শেষে সাথে সাথে টাইপ হবে..."
+          : "বাংলায় পরিষ্কার করে কথা বলুন...",
+        "active",
+        true
+      );
     }
   });
 
