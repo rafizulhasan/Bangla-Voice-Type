@@ -1,6 +1,7 @@
 pub mod audio_engine;
 pub mod config;
 pub mod typer;
+pub mod updater;
 pub mod win32_helpers;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,12 +23,16 @@ use audio_engine::{
     run_retry_transcription, test_engine_api_key, InputDeviceOption, SessionParams,
     TranscriptionPayload, VoiceSessionHandle,
 };
-use config::{set_windows_startup, AppConfig, APP_NAME, APP_VERSION};
+use config::{
+    set_windows_startup, AppConfig, APP_NAME, APP_VERSION, DEVELOPER_NAME,
+    DEVELOPER_TELEGRAM_URL, GITHUB_REPO_URL,
+};
 use typer::{
     apply_custom_replacements, apply_smart_punctuation, clean_spoken_text_local,
     copy_to_clipboard, expand_voice_macros, normalize_whitespace_only, postprocess_for_app_tone,
     type_text_system_wide,
 };
+use updater::{check_for_updates as check_github_updates, download_and_prepare_update, UpdateInfo};
 use win32_helpers::{
     apply_no_activate, capture_selected_text, get_foreground_app_info, is_foreground_window,
     is_shortcut_held, parse_shortcut_vks, wait_for_pid_exit,
@@ -59,12 +64,20 @@ pub struct AppState {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct AppMeta {
+    pub developer_name: String,
+    pub developer_telegram_url: String,
+    pub github_url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct BootstrapPayload {
     pub config: AppConfig,
     pub engine_state: String,
     pub devices: Vec<InputDeviceOption>,
     pub version: String,
     pub has_last_audio: bool,
+    pub meta: AppMeta,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -671,6 +684,11 @@ fn get_bootstrap_state(state: State<AppState>) -> BootstrapPayload {
         devices: list_input_devices(),
         version: APP_VERSION.to_string(),
         has_last_audio: state.last_audio.lock().unwrap().is_some(),
+        meta: AppMeta {
+            developer_name: DEVELOPER_NAME.to_string(),
+            developer_telegram_url: DEVELOPER_TELEGRAM_URL.to_string(),
+            github_url: GITHUB_REPO_URL.to_string(),
+        },
     }
 }
 
@@ -987,18 +1005,68 @@ fn minimize_main_window(app: AppHandle) {
     }
 }
 
+fn is_allowed_external_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.starts_with("https://console.groq.com/")
+        || trimmed.starts_with("https://aistudio.google.com/")
+    {
+        return true;
+    }
+    if trimmed == DEVELOPER_TELEGRAM_URL {
+        return true;
+    }
+    trimmed == GITHUB_REPO_URL || trimmed.starts_with(&format!("{GITHUB_REPO_URL}/"))
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
-    if !url.starts_with("https://console.groq.com/")
-        && !url.starts_with("https://aistudio.google.com/")
-    {
+    if !is_allowed_external_url(&url) {
         return Err("অননুমোদিত URL".to_string());
     }
     std::process::Command::new("cmd")
-        .args(["/C", "start", "", &url])
+        .args(["/C", "start", "", url.trim()])
         .spawn()
         .map_err(|e| format!("ব্রাউজার খোলা যায়নি: {e}"))?;
     Ok(())
+}
+
+#[tauri::command]
+async fn check_for_updates() -> Result<UpdateInfo, String> {
+    check_github_updates().await
+}
+
+#[tauri::command]
+async fn install_app_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    asset_url: String,
+    expected_size: Option<u64>,
+) -> Result<String, String> {
+    if state.restarting.load(Ordering::SeqCst) {
+        return Err("ইতিমধ্যেই একটি আপডেট বা রিস্টার্ট প্রক্রিয়া চলছে।".to_string());
+    }
+    let current_exe =
+        std::env::current_exe().map_err(|e| format!("এক্সিকিউটেবল পাথ পাওয়া যায়নি: {e}"))?;
+    let pid = std::process::id();
+
+    let msg = download_and_prepare_update(&asset_url, expected_size, current_exe, pid).await?;
+
+    // Cancel any active recording cleanly before exiting so the updater script can swap the binary
+    if let Some(h) = state.session_handle.lock().unwrap().as_ref() {
+        h.cancel_flag.store(true, Ordering::Relaxed);
+        h.stop_flag.store(true, Ordering::Relaxed);
+    }
+    state.restarting.store(true, Ordering::SeqCst);
+    state.force_quit.store(true, Ordering::Relaxed);
+    let _ = app.global_shortcut().unregister_all();
+
+    let app_exit = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(140));
+        app_exit.exit(0);
+    });
+
+    Ok(msg)
 }
 
 fn restart_service_internal(app: &AppHandle) -> Result<(), String> {
@@ -1160,6 +1228,7 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
         &[&lang_bn_bd, &lang_bn_en, &lang_bn_in, &lang_en_us],
     )?;
 
+    let about_item = MenuItem::with_id(app, "about_app", "সম্পর্কে ও আপডেট", true, None::<&str>)?;
     let restart_item = MenuItem::with_id(app, "restart_service", "সার্ভিস রিস্টার্ট", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "সম্পূর্ণ বন্ধ করুন", true, None::<&str>)?;
 
@@ -1178,6 +1247,7 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
             &eng_sub,
             &lang_sub,
             &sep2,
+            &about_item,
             &restart_item,
             &quit_item,
         ],
@@ -1302,6 +1372,10 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
                     }
                     broadcast_config(app);
                 }
+                "about_app" => {
+                    show_main(app);
+                    let _ = app.emit("open-about-modal", true);
+                }
                 "restart_service" => {
                     if let Err(err) = restart_service_internal(app) {
                         let _ = app.emit("voice-error", err);
@@ -1382,6 +1456,18 @@ pub fn run() {
                 let _ = handle.emit("voice-error", err);
             }
 
+            // Quiet non-blocking background update check shortly after startup
+            let bg_handle = handle.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(4));
+                let rt = audio_engine::shared_runtime();
+                if let Ok(info) = rt.block_on(check_github_updates()) {
+                    if info.has_update {
+                        let _ = bg_handle.emit("update-available", info);
+                    }
+                }
+            });
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1424,6 +1510,8 @@ pub fn run() {
             show_main_window,
             minimize_main_window,
             open_external_url,
+            check_for_updates,
+            install_app_update,
             restart_service,
             close_or_hide_main_window,
         ])
@@ -1455,5 +1543,17 @@ mod tests {
         assert_eq!(normalize_shortcut("ctrl+shift+f4"), "Control+Shift+F4");
         assert_eq!(normalize_shortcut("f9"), "F9");
         assert_eq!(normalize_shortcut(""), "F4");
+    }
+
+    #[test]
+    fn test_allowed_external_url() {
+        assert!(is_allowed_external_url("https://console.groq.com/keys"));
+        assert!(is_allowed_external_url("https://aistudio.google.com/apikey"));
+        assert!(is_allowed_external_url("https://t.me/mdrafizulhasan"));
+        assert!(is_allowed_external_url("https://github.com/rafizulhasan/Bangla-Voice-Type"));
+        assert!(is_allowed_external_url("https://github.com/rafizulhasan/Bangla-Voice-Type/releases/tag/v2.1.0"));
+        assert!(!is_allowed_external_url("https://t.me/mdrafizulhasan_evil"));
+        assert!(!is_allowed_external_url("https://github.com/rafizulhasan/Bangla-Voice-Type-fake"));
+        assert!(!is_allowed_external_url("https://example.com"));
     }
 }

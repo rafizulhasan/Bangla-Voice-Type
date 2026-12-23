@@ -39,6 +39,7 @@
 - **স্মার্ট টাইপিং (Direct Unicode + Rich Clipboard):** ছোট এক-লাইনের বাক্য ক্লিপবোর্ড স্পর্শ না করেই `SendInput(KEYEVENTF_UNICODE)` দিয়ে টাইপ হয়; লম্বা/মাল্টি-লাইন লেখায় ছবি/ফাইল/HTML/RTF-সহ পুরো ক্লিপবোর্ড ব্যাকআপ রেখে `Ctrl+V` পেস্ট করে আবার রিস্টোর করে।
 - **ফ্লোটিং মিনি বার (HUD):** `WS_EX_NOACTIVATE` যুক্ত ফোকাস-না-নেওয়া ভাসমান বার, যেখানে **লাইভ প্রিভিউ বাবল**, লাইভ/সিঙ্গেল মোড বাটন এবং ভয়েস এডিট ইন্ডিকেটর রয়েছে।
 - **DPAPI নিরাপত্তা:** Groq ও Gemini API Key ডিস্কে (`%APPDATA%\BanglaVoiceTypeRust\config.json`) Windows DPAPI দিয়ে এনক্রিপ্ট করে সংরক্ষিত হয়।
+- **অ্যাবাউট ও ইন-অ্যাপ আপডেট:** টাইটেলবারের `ℹ` আইকন, ফুটারের ভার্সন পিল অথবা সিস্টেম ট্রে মেনু থেকে **সম্পর্কে ও আপডেট** উইন্ডো খুলে GitHub Releases থেকে সরাসরি সর্বশেষ সংস্করণ যাচাই ও এক ক্লিকে আপডেট করা যায়।
 
 ---
 
@@ -72,3 +73,10 @@ cargo test --lib --quiet
 cd ..
 .\build_rust_exe.ps1
 ```
+
+---
+
+## ডেভেলপার
+
+- **ডেভেলপার:** [এমডি রাফিজুল হাসান](https://t.me/mdrafizulhasan) (Telegram)
+- **GitHub:** [rafizulhasan/Bangla-Voice-Type](https://github.com/rafizulhasan/Bangla-Voice-Type)

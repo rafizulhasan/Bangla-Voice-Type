@@ -21,6 +21,13 @@ const TONE_LABELS = {
 };
 
 let appConfig = null;
+let appVersion = "2.0.0";
+let appMeta = {
+  developer_name: "এমডি রাফিজুল হাসান",
+  developer_telegram_url: "https://t.me/mdrafizulhasan",
+  github_url: "https://github.com/rafizulhasan/Bangla-Voice-Type",
+};
+let latestUpdateInfo = null;
 let engineState = "idle";
 let isRewriteMode = false;
 let activeTone = "neutral";
@@ -597,6 +604,130 @@ document.getElementById("btnVerifyKey").addEventListener("click", async () => {
   }
 });
 
+function updateFooterVersionBadge() {
+  const el = document.getElementById("footerVersion");
+  const aboutBtn = document.getElementById("btnAbout");
+  const hasUpd = !!(latestUpdateInfo && latestUpdateInfo.has_update);
+  if (el) {
+    el.textContent = hasUpd ? `v${appVersion} • আপডেট` : `v${appVersion}`;
+    el.classList.toggle("has-update", hasUpd);
+    el.title = hasUpd
+      ? `নতুন আপডেট v${latestUpdateInfo.latest_version} পাওয়া গেছে — ক্লিক করে দেখুন`
+      : "অ্যাপ সম্পর্কে ও আপডেট চেক করুন";
+  }
+  if (aboutBtn) {
+    aboutBtn.classList.toggle("has-update", hasUpd);
+    aboutBtn.title = hasUpd
+      ? `সম্পর্কে ও আপডেট (v${latestUpdateInfo.latest_version} উপলব্ধ)`
+      : "সম্পর্কে ও আপডেট";
+  }
+}
+
+function renderUpdateInfo(info, errText = null) {
+  const box = document.getElementById("updateStatusBox");
+  const notes = document.getElementById("updateNotesBox");
+  const installBtn = document.getElementById("btnInstallUpdate");
+  const relBtn = document.getElementById("btnOpenReleasePage");
+  if (!box || !notes || !installBtn || !relBtn) return;
+
+  box.className = "update-status-box";
+  notes.classList.remove("visible");
+  notes.textContent = "";
+  installBtn.style.display = "none";
+  relBtn.style.display = "none";
+
+  if (errText) {
+    box.classList.add("err");
+    box.textContent = errText;
+    relBtn.style.display = "inline-flex";
+    return;
+  }
+
+  if (!info) {
+    box.textContent = "GitHub Releases থেকে সর্বশেষ আপডেট যাচাই করতে নিচের বাটনে ক্লিক করুন।";
+    return;
+  }
+
+  if (info.has_update) {
+    box.classList.add("avail");
+    const sizeLabel = info.asset_size_bytes
+      ? ` • ${(info.asset_size_bytes / (1024 * 1024)).toFixed(1)} MB`
+      : "";
+    box.textContent = `নতুন সংস্করণ v${info.latest_version} পাওয়া গেছে! (${info.published_at || "সর্বশেষ রিলিজ"}${sizeLabel})`;
+    if (info.release_notes) {
+      notes.textContent = info.release_notes;
+      notes.classList.add("visible");
+    }
+    if (info.asset_url) {
+      installBtn.style.display = "inline-flex";
+      installBtn.disabled = false;
+      installBtn.textContent = `v${info.latest_version} আপডেট করুন`;
+    }
+    relBtn.style.display = "inline-flex";
+  } else {
+    box.classList.add("ok");
+    box.textContent = `আপনি সর্বশেষ সংস্করণে (v${info.current_version}) আছেন ✓`;
+    relBtn.style.display = "inline-flex";
+  }
+}
+
+function openAboutModal() {
+  document.getElementById("aboutVersionTag").textContent = `v${appVersion} • Rust + Tauri v2`;
+  document.getElementById("updateCurrentVer").textContent = `বর্তমান: v${appVersion}`;
+  document.getElementById("aboutDevName").textContent = appMeta.developer_name;
+  const repoSlug = String(appMeta.github_url || "").replace(/^https?:\/\/github\.com\//, "");
+  document.getElementById("aboutGithubLabel").textContent = `${repoSlug || "rafizulhasan/Bangla-Voice-Type"} ↗`;
+  renderUpdateInfo(latestUpdateInfo);
+  document.getElementById("settingsModal").classList.remove("open");
+  document.getElementById("aboutModal").classList.add("open");
+}
+
+function closeAboutModal() {
+  document.getElementById("aboutModal").classList.remove("open");
+}
+
+async function runUpdateCheck() {
+  const btn = document.getElementById("btnCheckUpdate");
+  const box = document.getElementById("updateStatusBox");
+  btn.disabled = true;
+  box.className = "update-status-box";
+  box.textContent = "GitHub থেকে সর্বশেষ সংস্করণ যাচাই করা হচ্ছে...";
+  try {
+    const info = await invoke("check_for_updates");
+    latestUpdateInfo = info;
+    updateFooterVersionBadge();
+    renderUpdateInfo(info);
+  } catch (err) {
+    renderUpdateInfo(null, String(err));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function triggerInstallUpdate() {
+  if (!latestUpdateInfo || !latestUpdateInfo.asset_url) return;
+  const installBtn = document.getElementById("btnInstallUpdate");
+  const checkBtn = document.getElementById("btnCheckUpdate");
+  const box = document.getElementById("updateStatusBox");
+  installBtn.disabled = true;
+  checkBtn.disabled = true;
+  box.className = "update-status-box avail";
+  box.textContent = "আপডেট ডাউনলোড হচ্ছে — অনুগ্রহ করে অপেক্ষা করুন...";
+  try {
+    const msg = await invoke("install_app_update", {
+      assetUrl: latestUpdateInfo.asset_url,
+      expectedSize: latestUpdateInfo.asset_size_bytes ?? null,
+    });
+    box.className = "update-status-box ok";
+    box.textContent = String(msg);
+  } catch (err) {
+    box.className = "update-status-box err";
+    box.textContent = String(err);
+    installBtn.disabled = false;
+    checkBtn.disabled = false;
+  }
+}
+
 document.getElementById("btnRefreshMic").addEventListener("click", async () => {
   const cur = document.getElementById("setMic").value;
   devices = await invoke("list_devices");
@@ -605,6 +736,31 @@ document.getElementById("btnRefreshMic").addEventListener("click", async () => {
 
 document.getElementById("btnResetHud").addEventListener("click", () => invoke("reset_hud_position"));
 document.getElementById("btnRestartSettings").addEventListener("click", triggerServiceRestart);
+
+// About & Update Events
+document.getElementById("btnAbout").addEventListener("click", openAboutModal);
+document.getElementById("footerVersion").addEventListener("click", openAboutModal);
+document.getElementById("btnCloseAbout").addEventListener("click", closeAboutModal);
+document.getElementById("btnCloseAboutFooter").addEventListener("click", closeAboutModal);
+document.getElementById("aboutModal").addEventListener("click", (e) => {
+  if (e.target.id === "aboutModal") closeAboutModal();
+});
+document.getElementById("btnCheckUpdate").addEventListener("click", runUpdateCheck);
+document.getElementById("btnInstallUpdate").addEventListener("click", triggerInstallUpdate);
+document.getElementById("btnOpenReleasePage").addEventListener("click", () => {
+  const url = (latestUpdateInfo && latestUpdateInfo.release_url) || `${appMeta.github_url}/releases`;
+  invoke("open_external_url", { url }).catch((err) => showFeedback(String(err), "error"));
+});
+document.getElementById("linkDeveloper").addEventListener("click", () => {
+  invoke("open_external_url", { url: appMeta.developer_telegram_url }).catch((err) =>
+    showFeedback(String(err), "error")
+  );
+});
+document.getElementById("linkGithub").addEventListener("click", () => {
+  invoke("open_external_url", { url: appMeta.github_url }).catch((err) =>
+    showFeedback(String(err), "error")
+  );
+});
 
 document.getElementById("btnSaveSettings").addEventListener("click", async () => {
   const micVal = document.getElementById("setMic").value;
@@ -655,10 +811,14 @@ document.getElementById("btnSaveSettings").addEventListener("click", async () =>
 async function init() {
   const boot = await invoke("get_bootstrap_state");
   appConfig = boot.config;
+  appVersion = boot.version || "2.0.0";
+  if (boot.meta) {
+    appMeta = boot.meta;
+  }
   engineState = boot.engine_state;
   devices = boot.devices;
   hasLastAudio = !!boot.has_last_audio;
-  document.getElementById("footerVersion").textContent = `v${boot.version}`;
+  updateFooterVersionBadge();
   renderConfig();
 
   await listen("last-audio-ready", (e) => {
@@ -802,6 +962,22 @@ async function init() {
 
   await listen("open-settings-engine", (e) => {
     openSettingsModal(String(e.payload));
+  });
+
+  await listen("open-about-modal", () => {
+    openAboutModal();
+  });
+
+  await listen("update-available", (e) => {
+    const info = e.payload;
+    if (info && info.has_update) {
+      latestUpdateInfo = info;
+      updateFooterVersionBadge();
+      showFeedback(
+        `নতুন আপডেট v${info.latest_version} পাওয়া গেছে — ℹ আইকন বা ভার্সনে ক্লিক করে আপডেট করুন`,
+        "success"
+      );
+    }
   });
 }
 
