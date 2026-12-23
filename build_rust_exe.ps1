@@ -8,10 +8,31 @@ if ($running) {
     Start-Sleep -Seconds 1
 }
 
-Write-Host "Building Rust + Tauri v2 release..." -ForegroundColor Cyan
-npx tauri build --no-bundle
-if ($LASTEXITCODE -ne 0) {
-    throw "Tauri build failed with exit code $LASTEXITCODE"
+$prevEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
+try {
+    # Remap local user & workspace paths out of compiled release binary (unit separator handles spaces in paths)
+    $sep = [string][char]0x1F
+    $remapFlags = @()
+    if (-not [string]::IsNullOrEmpty($prevEncodedFlags)) {
+        $remapFlags += $prevEncodedFlags
+    }
+    $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } elseif ($env:USERPROFILE) { Join-Path $env:USERPROFILE ".cargo" } else { $null }
+    if ($cargoHome) {
+        $remapFlags += "--remap-path-prefix=$($cargoHome.TrimEnd('\'))=/cargo"
+    }
+    if ($env:USERPROFILE) {
+        $remapFlags += "--remap-path-prefix=$($env:USERPROFILE.TrimEnd('\'))=/user"
+    }
+    $remapFlags += "--remap-path-prefix=$($PSScriptRoot.TrimEnd('\'))=/app"
+    $env:CARGO_ENCODED_RUSTFLAGS = $remapFlags -join $sep
+
+    Write-Host "Building Rust + Tauri v2 release (with path remapping)..." -ForegroundColor Cyan
+    npx tauri build --no-bundle
+    if ($LASTEXITCODE -ne 0) {
+        throw "Tauri build failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    $env:CARGO_ENCODED_RUSTFLAGS = $prevEncodedFlags
 }
 
 $exePath = Join-Path $PSScriptRoot "src-tauri\target\release\bangla-voice-type.exe"

@@ -2463,7 +2463,7 @@ mod tests {
     #[test]
     fn test_context_tail_and_prompts() {
         let ctx = update_context_tail(
-            "আমি আজকে ভাঙ্গা থেকে ঢাকা যাচ্ছি।",
+            "আমি আজকে সিলেট থেকে ঢাকা যাচ্ছি।",
             "বিকেলে মিটিং আছে এবং সবাই সময়মতো থাকবে।",
             36,
         );
@@ -2472,26 +2472,26 @@ mod tests {
 
         let groq_p = build_groq_polish_prompt(
             "bn-en",
-            "ভাঙ্গা, Tauri",
+            "ঢাকা, Tauri",
             Some("আগের বাক্য"),
             "formal",
             false,
         );
         assert!(groq_p.contains("Bilingual"));
-        assert!(groq_p.contains("ভাঙ্গা, Tauri"));
+        assert!(groq_p.contains("ঢাকা, Tauri"));
         assert!(groq_p.contains("আগের বাক্য"));
         assert!(groq_p.contains("অফিসিয়াল"));
 
         let gem_p = build_gemini_instruction(
             "bn-BD",
             true,
-            "ফরিদপুর",
+            "চট্টগ্রাম",
             Some("প্রথম বাক্য"),
             "casual",
             false,
         );
         assert!(gem_p.contains("সেল্ফ-কারেকশন") || gem_p.contains("করিমকে পাঠাও"));
-        assert!(gem_p.contains("ফরিদপুর"));
+        assert!(gem_p.contains("চট্টগ্রাম"));
         assert!(gem_p.contains("প্রথম বাক্য"));
         assert!(gem_p.contains("মেসেঞ্জার"));
 

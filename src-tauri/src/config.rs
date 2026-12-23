@@ -10,7 +10,7 @@ pub const APP_VERSION: &str = "2.0.0";
 pub const GITHUB_REPO_URL: &str = "https://github.com/rafizulhasan/Bangla-Voice-Type";
 pub const GITHUB_RELEASES_API_URL: &str =
     "https://api.github.com/repos/rafizulhasan/Bangla-Voice-Type/releases/latest";
-pub const DEVELOPER_NAME: &str = "এমডি রাফিজুল হাসান";
+pub const DEVELOPER_NAME: &str = "MD. RAFIZUL HASAN";
 pub const DEVELOPER_TELEGRAM_URL: &str = "https://t.me/mdrafizulhasan";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -649,15 +649,15 @@ mod tests {
 
     #[test]
     fn test_custom_dictionary_parse_and_replace() {
-        let raw = "ভাঙ্গা, ফরিদপুর\nভঙ্গা => ভাঙ্গা\nতাউরি -> Tauri\ngroq = Groq\n# comment\n";
+        let raw = "সিলেট, চট্টগ্রাম\nচট্টগ্রম => চট্টগ্রাম\nতাউরি -> Tauri\ngroq = Groq\n# comment\n";
         let hint = format_dictionary_hint(raw, 10);
-        assert!(hint.contains("ভাঙ্গা"));
-        assert!(hint.contains("ফরিদপুর"));
+        assert!(hint.contains("সিলেট"));
+        assert!(hint.contains("চট্টগ্রাম"));
         assert!(hint.contains("Tauri"));
         assert!(hint.contains("Groq"));
 
-        let fixed = apply_custom_replacements("আমি ভঙ্গা থেকে তাউরি আর groq দিয়ে কাজ করছি।", raw);
-        assert_eq!(fixed, normalize_bangla_nfc("আমি ভাঙ্গা থেকে Tauri আর Groq দিয়ে কাজ করছি।"));
+        let fixed = apply_custom_replacements("আমি চট্টগ্রম থেকে তাউরি আর groq দিয়ে কাজ করছি।", raw);
+        assert_eq!(fixed, normalize_bangla_nfc("আমি চট্টগ্রাম থেকে Tauri আর Groq দিয়ে কাজ করছি।"));
 
         // Must not break inside unrelated English words
         let partial = apply_custom_replacements("mygroqtest works", "groq => Groq");
@@ -687,14 +687,14 @@ mod tests {
 
     #[test]
     fn test_voice_macros_and_code_tone_postprocess() {
-        let macros = "আমার ঠিকানা => ভাঙ্গা, ফরিদপুর, বাংলাদেশ\nধন্যবাদ সিগনেচার -> ধন্যবাদান্তে,\\nরাফিজ\nmy email = test@example.com";
+        let macros = "আমার ঠিকানা => ধানমন্ডি, ঢাকা, বাংলাদেশ\nধন্যবাদ সিগনেচার -> ধন্যবাদান্তে,\\nকরিম\nmy email = test@example.com";
         let (exp1, hit1) = expand_voice_macros("আমার ঠিকানা।", macros);
         assert!(hit1);
-        assert_eq!(exp1, normalize_bangla_nfc("ভাঙ্গা, ফরিদপুর, বাংলাদেশ"));
+        assert_eq!(exp1, normalize_bangla_nfc("ধানমন্ডি, ঢাকা, বাংলাদেশ"));
 
         let (exp2, hit2) = expand_voice_macros("ম্যাক্রো ধন্যবাদ সিগনেচার", macros);
         assert!(hit2);
-        assert_eq!(exp2, "ধন্যবাদান্তে,\nরাফিজ");
+        assert_eq!(exp2, "ধন্যবাদান্তে,\nকরিম");
 
         let (exp3, hit3) = expand_voice_macros("My Email!", macros);
         assert!(hit3);

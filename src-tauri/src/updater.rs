@@ -378,8 +378,8 @@ mod tests {
     #[test]
     fn test_ps_single_quote_escape() {
         assert_eq!(
-            ps_single_quote("D:\\Rafiz's Apps\\app.exe"),
-            "D:\\Rafiz''s Apps\\app.exe"
+            ps_single_quote("D:\\User's Apps\\app.exe"),
+            "D:\\User''s Apps\\app.exe"
         );
     }
 }

@@ -78,5 +78,5 @@ cd ..
 
 ## ডেভেলপার
 
-- **ডেভেলপার:** [এমডি রাফিজুল হাসান](https://t.me/mdrafizulhasan) (Telegram)
+- **ডেভেলপার:** [MD. RAFIZUL HASAN](https://t.me/mdrafizulhasan) (Telegram)
 - **GitHub:** [rafizulhasan/Bangla-Voice-Type](https://github.com/rafizulhasan/Bangla-Voice-Type)

@@ -23,7 +23,7 @@ const TONE_LABELS = {
 let appConfig = null;
 let appVersion = "2.0.0";
 let appMeta = {
-  developer_name: "এমডি রাফিজুল হাসান",
+  developer_name: "MD. RAFIZUL HASAN",
   developer_telegram_url: "https://t.me/mdrafizulhasan",
   github_url: "https://github.com/rafizulhasan/Bangla-Voice-Type",
 };
