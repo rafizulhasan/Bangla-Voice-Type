@@ -1,6 +1,6 @@
 [package]
 name = "bangla-voice-type"
-version = "2.0.0"
+version = "2.0.1"
 description = "বাংলা ভয়েস টাইপ — আধুনিক সিস্টেম-ওয়াইড বাংলা ভয়েস টাইপিং সফটওয়্যার (Rust + Tauri v2)"
 authors = ["MD. RAFIZUL HASAN"]
 edition = "2021"

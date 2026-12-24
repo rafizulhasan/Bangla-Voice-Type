@@ -21,7 +21,7 @@ const TONE_LABELS = {
 };
 
 let appConfig = null;
-let appVersion = "2.0.0";
+let appVersion = "2.0.1";
 let appMeta = {
   developer_name: "MD. RAFIZUL HASAN",
   developer_telegram_url: "https://t.me/mdrafizulhasan",
@@ -811,7 +811,7 @@ document.getElementById("btnSaveSettings").addEventListener("click", async () =>
 async function init() {
   const boot = await invoke("get_bootstrap_state");
   appConfig = boot.config;
-  appVersion = boot.version || "2.0.0";
+  appVersion = boot.version || "2.0.1";
   if (boot.meta) {
     appMeta = boot.meta;
   }

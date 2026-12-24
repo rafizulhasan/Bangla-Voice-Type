@@ -1,10 +1,10 @@
-# বাংলা ভয়েস টাইপ (Bangla Voice Type) — v2.0.0
+# বাংলা ভয়েস টাইপ (Bangla Voice Type) — v2.0.1
 
 আধুনিক, অতি-দ্রুত ও হালকা **Rust + Tauri v2** দিয়ে তৈরি **Windows সিস্টেম-ওয়াইড বাংলা ভয়েস টাইপিং ও AI অ্যাসিস্ট্যান্ট সফটওয়্যার**। Word, Chrome, Messenger, WhatsApp, Gmail, Notepad কিংবা VS Code—যেকোনো অ্যাপে কার্সর রেখে কথা বললেই সরাসরি নির্ভুল বাংলা বা ইংরেজিতে টাইপ হয়ে যায়।
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)
 ![Stack](https://img.shields.io/badge/Built%20With-Rust%20%2B%20Tauri%20v2-10B981)
-![Release](https://img.shields.io/badge/Release-v2.0.0-059669)
+![Release](https://img.shields.io/badge/Release-v2.0.1-059669)
 
 ## ডাউনলোড (Release Build)
 

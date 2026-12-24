@@ -1,0 +1,64 @@
+name: Build & Release Windows EXE
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run Rust unit tests
+        working-directory: src-tauri
+        run: cargo test --lib --quiet
+
+      - name: Build Tauri release executable
+        shell: pwsh
+        run: |
+          npx tauri build --no-bundle
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "src-tauri/target/release/bangla-voice-type.exe" "dist/BanglaVoiceType-Rust.exe" -Force
+          $sizeMB = [math]::Round((Get-Item "dist/BanglaVoiceType-Rust.exe").Length / 1MB, 2)
+          Write-Host "Built dist/BanglaVoiceType-Rust.exe ($sizeMB MB)"
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BanglaVoiceType-Rust-exe
+          path: dist/BanglaVoiceType-Rust.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Bangla Voice Type ${{ github.ref_name }}
+          files: dist/BanglaVoiceType-Rust.exe
+          generate_release_notes: true
+          make_latest: true
