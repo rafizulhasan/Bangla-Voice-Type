@@ -76,7 +76,8 @@ cd ..
 
 ---
 
-## ডেভেলপার
+## ডেভেলপার ও কন্ট্রিবিউটর
 
 - **ডেভেলপার:** [MD. RAFIZUL HASAN](https://t.me/mdrafizulhasan) (Telegram)
+- **কন্ট্রিবিউটর (AI):** Gemini — আর্কিটেকচার, কোডিং ও ফিচার ইমপ্লিমেন্টেশন সহায়তা
 - **GitHub:** [rafizulhasan/Bangla-Voice-Type](https://github.com/rafizulhasan/Bangla-Voice-Type)
