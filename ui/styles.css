@@ -1280,7 +1280,8 @@ body {
 }
 
 .about-dev-link,
-.about-repo-link {
+.about-repo-link,
+.about-contrib-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1293,6 +1294,11 @@ body {
   padding: 5px 10px;
   cursor: pointer;
   transition: all 0.16s ease;
+}
+
+.about-contrib-badge {
+  cursor: default;
+  color: var(--text-secondary);
 }
 
 .about-dev-link {
