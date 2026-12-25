@@ -2,6 +2,7 @@ pub mod audio_engine;
 pub mod config;
 pub mod typer;
 pub mod updater;
+pub mod webspeech_bridge;
 pub mod win32_helpers;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +20,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use audio_engine::{
-    engine_display_name, list_input_devices, play_cue, run_recording_session,
+    build_engine_chain, engine_display_name, list_input_devices, play_cue, run_recording_session,
     run_retry_transcription, test_engine_api_key, InputDeviceOption, SessionParams,
     TranscriptionPayload, VoiceSessionHandle,
 };
@@ -29,10 +30,13 @@ use config::{
 };
 use typer::{
     apply_custom_replacements, apply_smart_punctuation, clean_spoken_text_local,
-    copy_to_clipboard, expand_voice_macros, normalize_whitespace_only, postprocess_for_app_tone,
-    type_text_system_wide,
+    copy_to_clipboard, expand_voice_macros, normalize_tech_terms, normalize_whitespace_only,
+    postprocess_for_app_tone, type_text_system_wide,
 };
 use updater::{check_for_updates as check_github_updates, download_and_prepare_update, UpdateInfo};
+use webspeech_bridge::{
+    open_helper_in_chrome, WebSpeechBridge, WebSpeechSessionParams, WebSpeechStatus,
+};
 use win32_helpers::{
     apply_no_activate, capture_selected_text, get_foreground_app_info, is_foreground_window,
     is_shortcut_held, parse_shortcut_vks, wait_for_pid_exit,
@@ -43,6 +47,8 @@ pub struct TrayHandles {
     pub hud_chk: CheckMenuItem<Wry>,
     pub live_chk: CheckMenuItem<Wry>,
     pub translate_chk: CheckMenuItem<Wry>,
+    pub ws_smart_chk: CheckMenuItem<Wry>,
+    pub eng_webspeech: CheckMenuItem<Wry>,
     pub eng_google: CheckMenuItem<Wry>,
     pub eng_groq: CheckMenuItem<Wry>,
     pub eng_gemini: CheckMenuItem<Wry>,
@@ -56,6 +62,7 @@ pub struct AppState {
     pub config: Mutex<AppConfig>,
     pub engine_state: Mutex<String>,
     pub session_handle: Mutex<Option<VoiceSessionHandle>>,
+    pub webspeech: Arc<WebSpeechBridge>,
     pub last_audio: Mutex<Option<Vec<i16>>>,
     pub force_quit: AtomicBool,
     pub restarting: AtomicBool,
@@ -77,6 +84,7 @@ pub struct BootstrapPayload {
     pub devices: Vec<InputDeviceOption>,
     pub version: String,
     pub has_last_audio: bool,
+    pub webspeech_status: WebSpeechStatus,
     pub meta: AppMeta,
 }
 
@@ -163,6 +171,8 @@ fn sync_tray_checks(app: &AppHandle) {
         let _ = th.hud_chk.set_checked(cfg.hud_mode != "hidden");
         let _ = th.live_chk.set_checked(cfg.dictation_mode == "continuous");
         let _ = th.translate_chk.set_checked(cfg.translate_to_english);
+        let _ = th.ws_smart_chk.set_checked(cfg.webspeech_speed_mode == "smart");
+        let _ = th.eng_webspeech.set_checked(cfg.engine == "webspeech");
         let _ = th.eng_google.set_checked(cfg.engine == "google");
         let _ = th.eng_groq.set_checked(cfg.engine == "groq");
         let _ = th.eng_gemini.set_checked(cfg.engine == "gemini");
@@ -408,6 +418,70 @@ fn start_recording_with_rewrite(app: &AppHandle, rewrite_selected: Option<String
     };
     let is_rewrite = rewrite_selected.is_some();
 
+    let mut effective_engine = cfg.engine.clone();
+    let mut fell_back_from_ws = false;
+
+    if !is_rewrite && cfg.engine == "webspeech" {
+        if st.webspeech.is_helper_ready() {
+            let ws_params = WebSpeechSessionParams {
+                language: cfg.language.clone(),
+                dictation_mode: cfg.dictation_mode.clone(),
+                speed_mode: cfg.webspeech_speed_mode.clone(),
+                tech_term_fix: cfg.tech_term_fix,
+                groq_key: cfg.groq_api_key.clone(),
+                gemini_key: cfg.gemini_api_key.clone(),
+                custom_dictionary: cfg.custom_dictionary.clone(),
+                app_tone: app_tone.clone(),
+                translate_to_english: cfg.translate_to_english,
+            };
+            let app_state_ws = app.clone();
+            let app_done_ws = app.clone();
+            let _ = app.emit("rewrite-mode", false);
+            let _ = app.emit("active-tone", app_tone.clone());
+            if st
+                .webspeech
+                .start_session(
+                    ws_params,
+                    Arc::new(move |new_state| {
+                        emit_state_and_sync(&app_state_ws, new_state);
+                    }),
+                    Arc::new(move |payload: TranscriptionPayload| {
+                        handle_transcription(&app_done_ws, payload);
+                    }),
+                )
+                .is_ok()
+            {
+                play_cue("start", cfg.sound_cues);
+                return true;
+            }
+        }
+
+        if cfg.auto_fallback {
+            let fb = build_engine_chain(
+                "webspeech",
+                &cfg.groq_api_key,
+                &cfg.gemini_api_key,
+                true,
+            );
+            effective_engine = fb.first().copied().unwrap_or("google").to_string();
+            fell_back_from_ws = true;
+            let _ = app.emit(
+                "voice-info",
+                format!(
+                    "Chrome হেল্পার বন্ধ — স্বয়ংক্রিয়ভাবে {} ব্যবহার হচ্ছে",
+                    engine_display_name(&effective_engine)
+                ),
+            );
+        } else {
+            play_cue("error", cfg.sound_cues);
+            let _ = app.emit(
+                "voice-error",
+                "Chrome হেল্পার ট্যাব খোলা নেই — ‘Chrome খুলুন’ বাটনে ক্লিক করুন।".to_string(),
+            );
+            return false;
+        }
+    }
+
     play_cue("start", cfg.sound_cues);
 
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -423,7 +497,7 @@ fn start_recording_with_rewrite(app: &AppHandle, rewrite_selected: Option<String
 
     let params = SessionParams {
         language: cfg.language,
-        engine: cfg.engine,
+        engine: effective_engine,
         groq_key: cfg.groq_api_key,
         gemini_key: cfg.gemini_api_key,
         dictation_mode: if is_rewrite {
@@ -466,7 +540,10 @@ fn start_recording_with_rewrite(app: &AppHandle, rewrite_selected: Option<String
                 }
             }
         },
-        move |payload: TranscriptionPayload| {
+        move |mut payload: TranscriptionPayload| {
+            if fell_back_from_ws && payload.fallback_from.is_none() {
+                payload.fallback_from = Some("webspeech".to_string());
+            }
             handle_transcription(&app_done_cb, payload);
         },
         move |samples: Vec<i16>| {
@@ -496,6 +573,14 @@ fn stop_recording_internal(app: &AppHandle) -> bool {
         return false;
     }
     let sound = st.config.lock().unwrap().sound_cues;
+    if st.webspeech.is_session_active() {
+        let app_done = app.clone();
+        play_cue("stop", sound);
+        st.webspeech.stop_session(Arc::new(move |payload| {
+            handle_transcription(&app_done, payload);
+        }));
+        return true;
+    }
     if let Some(h) = st.session_handle.lock().unwrap().as_ref() {
         h.cancel_flag.store(false, Ordering::Relaxed);
         h.stop_flag.store(true, Ordering::Relaxed);
@@ -514,6 +599,12 @@ fn cancel_recording_internal(app: &AppHandle) -> bool {
         return false;
     }
     let sound = st.config.lock().unwrap().sound_cues;
+    if st.webspeech.is_session_active() {
+        play_cue("stop", sound);
+        st.webspeech.cancel_session();
+        let _ = app.emit("voice-info", "রেকর্ডিং বাতিল করা হয়েছে।".to_string());
+        return true;
+    }
     if let Some(h) = st.session_handle.lock().unwrap().as_ref() {
         h.cancel_flag.store(true, Ordering::Relaxed);
         h.stop_flag.store(true, Ordering::Relaxed);
@@ -548,6 +639,7 @@ fn handle_transcription(app: &AppHandle, payload: TranscriptionPayload) {
     let (
         smart_cleanup,
         smart_punctuation,
+        tech_term_fix,
         custom_dictionary,
         voice_macros,
         typing_mode,
@@ -559,6 +651,7 @@ fn handle_transcription(app: &AppHandle, payload: TranscriptionPayload) {
         (
             cfg.smart_cleanup,
             cfg.smart_punctuation,
+            cfg.tech_term_fix,
             cfg.custom_dictionary.clone(),
             cfg.voice_macros.clone(),
             cfg.typing_mode.clone(),
@@ -573,7 +666,8 @@ fn handle_transcription(app: &AppHandle, payload: TranscriptionPayload) {
         normalize_whitespace_only(&payload.text)
     } else {
         let cleaned = clean_spoken_text_local(&payload.text, smart_cleanup);
-        apply_smart_punctuation(&cleaned, &payload.language, smart_punctuation)
+        let after_punct = apply_smart_punctuation(&cleaned, &payload.language, smart_punctuation);
+        normalize_tech_terms(&after_punct, tech_term_fix)
     };
     formatted = apply_custom_replacements(&formatted, &custom_dictionary);
     let mut macro_expanded = false;
@@ -684,6 +778,7 @@ fn get_bootstrap_state(state: State<AppState>) -> BootstrapPayload {
         devices: list_input_devices(),
         version: APP_VERSION.to_string(),
         has_last_audio: state.last_audio.lock().unwrap().is_some(),
+        webspeech_status: state.webspeech.status(),
         meta: AppMeta {
             developer_name: DEVELOPER_NAME.to_string(),
             developer_telegram_url: DEVELOPER_TELEGRAM_URL.to_string(),
@@ -864,6 +959,7 @@ fn set_quick_flag(app: AppHandle, state: State<AppState>, key: String, value: bo
         match key.as_str() {
             "smart_cleanup" => cfg.smart_cleanup = value,
             "smart_punctuation" => cfg.smart_punctuation = value,
+            "tech_term_fix" => cfg.tech_term_fix = value,
             "sound_cues" => cfg.sound_cues = value,
             "translate_to_english" => cfg.translate_to_english = value,
             "app_aware_tone" => cfg.app_aware_tone = value,
@@ -872,6 +968,30 @@ fn set_quick_flag(app: AppHandle, state: State<AppState>, key: String, value: bo
         cfg.save();
     }
     broadcast_config(&app);
+}
+
+#[tauri::command]
+fn set_webspeech_speed_mode(app: AppHandle, state: State<AppState>, mode: String) {
+    {
+        let mut cfg = state.config.lock().unwrap();
+        cfg.webspeech_speed_mode = if mode == "smart" {
+            "smart".to_string()
+        } else {
+            "fast".to_string()
+        };
+        cfg.save();
+    }
+    broadcast_config(&app);
+}
+
+#[tauri::command]
+fn open_webspeech_helper(state: State<AppState>) -> Result<String, String> {
+    open_helper_in_chrome(&state.webspeech.helper_url())
+}
+
+#[tauri::command]
+fn get_webspeech_status(state: State<AppState>) -> WebSpeechStatus {
+    state.webspeech.status()
 }
 
 #[tauri::command]
@@ -1157,7 +1277,30 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
         cfg.translate_to_english,
         None::<&str>,
     )?;
+    let ws_smart_chk = CheckMenuItem::with_id(
+        app,
+        "toggle_ws_smart",
+        "স্মার্ট অটো-ফিক্স (~0.5s)",
+        true,
+        cfg.webspeech_speed_mode == "smart",
+        None::<&str>,
+    )?;
+    let open_ws_helper = MenuItem::with_id(
+        app,
+        "open_ws_helper",
+        "Chrome হেল্পার ট্যাব খুলুন",
+        true,
+        None::<&str>,
+    )?;
 
+    let eng_webspeech = CheckMenuItem::with_id(
+        app,
+        "eng_webspeech",
+        "Live WebSpeech (Chrome ~0.1s)",
+        true,
+        cfg.engine == "webspeech",
+        None::<&str>,
+    )?;
     let eng_google = CheckMenuItem::with_id(
         app,
         "eng_google",
@@ -1186,7 +1329,7 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
         app,
         "ভয়েস ইঞ্জিন (ফ্রি)",
         true,
-        &[&eng_google, &eng_groq, &eng_gemini],
+        &[&eng_webspeech, &eng_google, &eng_groq, &eng_gemini],
     )?;
 
     let lang_bn_bd = CheckMenuItem::with_id(
@@ -1243,7 +1386,9 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
             &show_item,
             &hud_chk,
             &live_chk,
+            &ws_smart_chk,
             &translate_chk,
+            &open_ws_helper,
             &eng_sub,
             &lang_sub,
             &sep2,
@@ -1259,6 +1404,8 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
             hud_chk: hud_chk.clone(),
             live_chk: live_chk.clone(),
             translate_chk: translate_chk.clone(),
+            ws_smart_chk: ws_smart_chk.clone(),
+            eng_webspeech: eng_webspeech.clone(),
             eng_google: eng_google.clone(),
             eng_groq: eng_groq.clone(),
             eng_gemini: eng_gemini.clone(),
@@ -1339,7 +1486,32 @@ fn setup_tray(app: &AppHandle, cfg: &AppConfig) -> tauri::Result<()> {
                     }
                     broadcast_config(app);
                 }
-                "eng_google" | "eng_groq" | "eng_gemini" => {
+                "toggle_ws_smart" => {
+                    if let Some(st) = app.try_state::<AppState>() {
+                        let mut cfg = st.config.lock().unwrap();
+                        cfg.webspeech_speed_mode = if cfg.webspeech_speed_mode == "smart" {
+                            "fast".to_string()
+                        } else {
+                            "smart".to_string()
+                        };
+                        cfg.save();
+                    }
+                    broadcast_config(app);
+                }
+                "open_ws_helper" => {
+                    if let Some(st) = app.try_state::<AppState>() {
+                        let url = st.webspeech.helper_url();
+                        match open_helper_in_chrome(&url) {
+                            Ok(msg) => {
+                                let _ = app.emit("voice-info", msg);
+                            }
+                            Err(err) => {
+                                let _ = app.emit("voice-error", err);
+                            }
+                        }
+                    }
+                }
+                "eng_webspeech" | "eng_google" | "eng_groq" | "eng_gemini" => {
                     let target = id.trim_start_matches("eng_");
                     let needs_key = if let Some(st) = app.try_state::<AppState>() {
                         let cfg = st.config.lock().unwrap();
@@ -1415,6 +1587,7 @@ pub fn run() {
     }
 
     let initial_cfg = AppConfig::load();
+    let webspeech = WebSpeechBridge::new(initial_cfg.webspeech_port);
     let start_minimized = args.iter().any(|a| a == "--minimized");
 
     tauri::Builder::default()
@@ -1426,6 +1599,7 @@ pub fn run() {
             config: Mutex::new(initial_cfg.clone()),
             engine_state: Mutex::new("idle".to_string()),
             session_handle: Mutex::new(None),
+            webspeech: webspeech.clone(),
             last_audio: Mutex::new(None),
             force_quit: AtomicBool::new(false),
             restarting: AtomicBool::new(false),
@@ -1434,6 +1608,7 @@ pub fn run() {
         })
         .setup(move |app| {
             let handle = app.handle();
+            webspeech.start_server(handle.clone());
             setup_tray(handle, &initial_cfg)?;
 
             if let Some(hud) = app.get_webview_window("hud") {
@@ -1497,6 +1672,9 @@ pub fn run() {
             toggle_theme,
             toggle_hud_quick,
             set_quick_flag,
+            set_webspeech_speed_mode,
+            open_webspeech_helper,
+            get_webspeech_status,
             save_settings,
             pause_hotkeys,
             resume_hotkeys,

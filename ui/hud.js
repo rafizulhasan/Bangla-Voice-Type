@@ -16,18 +16,31 @@ let previewEnabled = true;
 let translateMode = false;
 let isRewrite = false;
 let bubbleVisible = false;
+let bubbleMode = "none";
 let bubbleHideTimer = null;
 
 function syncHudSize() {
   const baseW = curState === "recording" ? 170 : 140;
   if (bubbleVisible) {
-    invoke("resize_hud", { width: Math.max(baseW, 300), height: 88 });
+    const text = bubble.textContent || "";
+    const len = text.length;
+    const isMulti = bubbleMode === "live" && len > 42;
+    const targetW = bubbleMode === "live"
+      ? Math.max(baseW, len > 28 ? 396 : 310)
+      : Math.max(baseW, len > 40 ? 340 : 300);
+    // Estimate lines at ~46 Bangla/ASCII chars per line so resizing from compact width never wraps awkwardly
+    const estLines = isMulti ? Math.min(3, Math.ceil(len / 46)) : 1;
+    const targetH = estLines === 1 ? 88 : estLines === 2 ? 106 : 124;
+    invoke("resize_hud", { width: targetW, height: targetH });
   } else {
     invoke("resize_hud", { width: baseW, height: 50 });
   }
 }
 
-function showBubble(text, { persist = false, rewrite = false } = {}) {
+function showBubble(
+  text,
+  { persist = false, rewrite = false, live = false, fixing = false, mode = "" } = {}
+) {
   if (!previewEnabled || !text) return;
   if (bubbleHideTimer) {
     clearTimeout(bubbleHideTimer);
@@ -36,7 +49,10 @@ function showBubble(text, { persist = false, rewrite = false } = {}) {
   bubble.textContent = text;
   bubble.classList.add("visible");
   bubble.classList.toggle("rewrite", !!rewrite);
+  bubble.classList.toggle("live", !!live);
+  bubble.classList.toggle("fixing", !!fixing);
   bubbleVisible = true;
+  bubbleMode = mode || (live ? "live" : fixing ? "fixing" : rewrite ? "rewrite" : persist ? "info" : "done");
   syncHudSize();
   if (!persist) {
     bubbleHideTimer = setTimeout(() => {
@@ -51,8 +67,9 @@ function hideBubble() {
     bubbleHideTimer = null;
   }
   if (!bubbleVisible) return;
-  bubble.classList.remove("visible", "rewrite");
+  bubble.classList.remove("visible", "rewrite", "live", "fixing");
   bubbleVisible = false;
+  bubbleMode = "none";
   syncHudSize();
 }
 
@@ -158,6 +175,22 @@ async function initHud() {
     }
   });
   await listen("engine-state", (e) => applyHudState(e.payload));
+  await listen("webspeech-interim", (e) => {
+    const payload = e.payload || {};
+    const liveText = String(payload.display_text || "").replace(/\s+/g, " ").trim();
+    if (liveText && curState === "recording") {
+      showBubble(liveText, { persist: true, live: true, mode: "live" });
+    } else if (!liveText && bubbleMode === "live") {
+      hideBubble();
+    }
+  });
+  await listen("webspeech-fixing", (e) => {
+    if (e.payload) {
+      showBubble("✦ অটো-ফিক্স হচ্ছে...", { persist: true, fixing: true, mode: "fixing" });
+    } else if (bubbleMode === "fixing") {
+      hideBubble();
+    }
+  });
   await listen("transcription-done", (e) => {
     const payload = e.payload || {};
     const raw = String(payload.text || "").replace(/\s+/g, " ").trim();
@@ -169,8 +202,8 @@ async function initHud() {
         : payload.macro_expanded
           ? "⚡ "
           : "✓ ";
-    const snippet = raw.length > 56 ? `${raw.slice(0, 55)}…` : raw;
-    showBubble(`${prefix}${snippet}`, { persist: false, rewrite: !!payload.is_rewrite });
+    const snippet = raw.length > 72 ? `${raw.slice(0, 71)}…` : raw;
+    showBubble(`${prefix}${snippet}`, { persist: false, rewrite: !!payload.is_rewrite, mode: "done" });
   });
   await listen("mic-silent-warning", (e) => {
     const warn = !!e.payload && curState === "recording";

@@ -98,6 +98,7 @@ fn tone_prompt_guidance(tone: &str, english: bool) -> &'static str {
 
 pub fn engine_display_name(engine: &str) -> &'static str {
     match engine {
+        "webspeech" => "Live WebSpeech",
         "groq" => "Groq Whisper",
         "gemini" => "Gemini AI",
         _ => "Google Free",
@@ -110,6 +111,23 @@ pub fn build_engine_chain(
     gemini_key: &str,
     auto_fallback: bool,
 ) -> Vec<&'static str> {
+    let has_groq = !groq_key.trim().is_empty();
+    let has_gemini = !gemini_key.trim().is_empty();
+
+    // WebSpeech is handled via the Chrome helper bridge; when falling back to mic-capture
+    // engines, prefer Groq Whisper (if key exists) -> Google Free -> Gemini AI.
+    if primary == "webspeech" {
+        let mut fb = Vec::new();
+        if has_groq {
+            fb.push("groq");
+        }
+        fb.push("google");
+        if has_gemini {
+            fb.push("gemini");
+        }
+        return fb;
+    }
+
     let primary_norm = match primary {
         "groq" => "groq",
         "gemini" => "gemini",
@@ -119,9 +137,6 @@ pub fn build_engine_chain(
     if !auto_fallback {
         return chain;
     }
-
-    let has_groq = !groq_key.trim().is_empty();
-    let has_gemini = !gemini_key.trim().is_empty();
 
     let candidates: &[&str] = match primary_norm {
         "gemini" => &["groq", "google"],
@@ -1226,6 +1241,97 @@ async fn call_groq_chat(
         return Err("Groq থেকে ফাঁকা উত্তর এসেছে।".to_string());
     }
     Err(format!("Groq ত্রুটি (HTTP {code})"))
+}
+
+/// Fast text-only Smart Auto-Fix cleaner for finalized WebSpeech utterances (~0.3–0.6s).
+/// Prefers Groq `llama-3.1-8b-instant` for ultra-low latency when a Groq key is configured,
+/// falling back to Gemini Flash, or returning `(raw_text, false, "webspeech")` if no keys exist.
+#[allow(clippy::too_many_arguments)]
+pub async fn smart_autofix_text(
+    raw_text: &str,
+    lang: &str,
+    groq_key: &str,
+    gemini_key: &str,
+    custom_dictionary: &str,
+    prev_context: Option<&str>,
+    app_tone: &str,
+    translate_to_english: bool,
+) -> (String, bool, String) {
+    let trimmed = raw_text.trim();
+    if trimmed.is_empty() {
+        return (String::new(), false, "webspeech".to_string());
+    }
+
+    let has_groq = !groq_key.trim().is_empty();
+    let has_gemini = !gemini_key.trim().is_empty();
+    if !has_groq && !has_gemini {
+        if translate_to_english {
+            let ctx = TranscribeContext {
+                custom_dictionary,
+                prev_context,
+                app_tone,
+                translate_to_english: true,
+            };
+            let tr = translate_text_to_english_free_or_llm(trimmed, "", "", &ctx).await;
+            return (tr, true, "webspeech".to_string());
+        }
+        return (trimmed.to_string(), false, "webspeech".to_string());
+    }
+
+    // For short 1-2 word phrases (unless translating), skip the LLM round-trip for instant response
+    if !translate_to_english && trimmed.split_whitespace().count() < 2 {
+        return (trimmed.to_string(), false, "webspeech".to_string());
+    }
+
+    let client = http_client();
+    let dict_hint = crate::typer::format_dictionary_hint(custom_dictionary, 30);
+
+    // 1. Prefer Groq LPU (~250–450ms) for snappy live Smart Auto-Fix
+    if has_groq {
+        let sys_prompt =
+            build_groq_polish_prompt(lang, &dict_hint, prev_context, app_tone, translate_to_english);
+        let body = serde_json::json!({
+            "model": "llama-3.1-8b-instant",
+            "temperature": 0.1,
+            "max_tokens": 1024,
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": trimmed},
+            ]
+        });
+        if let Ok(resp) = client
+            .post("https://api.groq.com/openai/v1/chat/completions")
+            .bearer_auth(groq_key.trim())
+            .json(&body)
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(val) = resp.json::<serde_json::Value>().await {
+                    if let Some(txt) = val["choices"][0]["message"]["content"].as_str() {
+                        let cleaned = strip_wrapping_quotes(txt);
+                        if !cleaned.is_empty() {
+                            return (cleaned.to_string(), true, "groq".to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Fallback to Gemini Flash text API
+    if has_gemini {
+        let sys_prompt =
+            build_groq_polish_prompt(lang, &dict_hint, prev_context, app_tone, translate_to_english);
+        if let Ok(cleaned) = call_gemini_text(client, gemini_key.trim(), &sys_prompt, trimmed).await {
+            if !cleaned.is_empty() {
+                return (cleaned, true, "gemini".to_string());
+            }
+        }
+    }
+
+    (trimmed.to_string(), false, "webspeech".to_string())
 }
 
 /// Rewrite user-selected text according to a spoken voice instruction via Gemini or Groq LLM.
@@ -2457,6 +2563,14 @@ mod tests {
         assert_eq!(
             build_engine_chain("google", "gsk_123", "AIza_123", true),
             vec!["google", "gemini", "groq"]
+        );
+        assert_eq!(
+            build_engine_chain("webspeech", "gsk_123", "AIza_123", true),
+            vec!["groq", "google", "gemini"]
+        );
+        assert_eq!(
+            build_engine_chain("webspeech", "", "", true),
+            vec!["google"]
         );
     }
 

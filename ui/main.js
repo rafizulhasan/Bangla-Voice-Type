@@ -2,6 +2,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const ENGINE_LABELS = {
+  webspeech: "Live WebSpeech",
   google: "Google Free",
   groq: "Groq Whisper",
   gemini: "Gemini AI",
@@ -21,7 +22,7 @@ const TONE_LABELS = {
 };
 
 let appConfig = null;
-let appVersion = "2.0.1";
+let appVersion = "2.1.0";
 let appMeta = {
   developer_name: "MD. RAFIZUL HASAN",
   developer_telegram_url: "https://t.me/mdrafizulhasan",
@@ -33,6 +34,14 @@ let isRewriteMode = false;
 let activeTone = "neutral";
 let devices = [];
 let hasLastAudio = false;
+let webspeechStatus = {
+  connected: false,
+  supported: true,
+  mic_ready: false,
+  url: "",
+  port: 47892,
+  server_running: false,
+};
 let feedbackTimer = null;
 let durationSec = 0;
 
@@ -208,11 +217,44 @@ function renderConfig() {
   const micName = appConfig.input_device_name || "সিস্টেম ডিফল্ট মাইক্রোফোন";
   document.getElementById("footerMic").textContent = `মাইক্রোফোন: ${micName}`;
 
+  renderWebSpeechStrip();
   renderStatus();
   renderHistory();
   if (engineState === "idle") {
     resetFeedback();
   }
+}
+
+function renderWebSpeechStrip() {
+  const strip = document.getElementById("wsHelperStrip");
+  const dot = document.getElementById("wsConnDot");
+  const text = document.getElementById("wsConnText");
+  const btnFast = document.getElementById("btnWsFast");
+  const btnSmart = document.getElementById("btnWsSmart");
+  const setStatus = document.getElementById("setWsStatusText");
+  if (!strip || !appConfig) return;
+
+  const isWs = appConfig.engine === "webspeech";
+  strip.classList.toggle("visible", isWs);
+
+  const isConnected = !!webspeechStatus.connected;
+  const micOk = !!webspeechStatus.mic_ready;
+  let statusMsg = "Chrome বন্ধ — অটো-ফলব্যাক";
+  if (isConnected && micOk) {
+    statusMsg = "Chrome সংযুক্ত ✓";
+  } else if (isConnected) {
+    statusMsg = "Chrome সংযুক্ত (মাইক অনুমতি বাকি)";
+  } else if (!webspeechStatus.supported) {
+    statusMsg = "WebSpeech অসমর্থিত — Chrome ব্যবহার করুন";
+  }
+
+  if (dot) dot.classList.toggle("online", isConnected);
+  if (text) text.textContent = statusMsg;
+  if (setStatus) setStatus.textContent = statusMsg;
+
+  const speed = appConfig.webspeech_speed_mode === "smart" ? "smart" : "fast";
+  if (btnFast) btnFast.classList.toggle("active", speed === "fast");
+  if (btnSmart) btnSmart.classList.toggle("active", speed === "smart");
 }
 
 function renderHistory() {
@@ -298,6 +340,7 @@ function populateMicSelect(selectedName) {
 function updateSettingsEngineUI() {
   const eng = document.getElementById("setEngine").value;
   const desc = document.getElementById("setEngineDesc");
+  const wsBox = document.getElementById("setWebSpeechBox");
   const keyBox = document.getElementById("setKeyBox");
   const keyLabel = document.getElementById("setKeyLabel");
   const groqIn = document.getElementById("setGroqKey");
@@ -306,8 +349,12 @@ function updateSettingsEngineUI() {
 
   keyStatus.className = "key-status";
   keyStatus.textContent = "";
+  if (wsBox) wsBox.classList.toggle("visible", eng === "webspeech");
 
-  if (eng === "google") {
+  if (eng === "webspeech") {
+    desc.textContent = "Google Chrome হেল্পার ট্যাবের মাধ্যমে প্রতি ~0.1 সেকেন্ডে HUD-এ লাইভ বাংলা উঠবে (API Key ছাড়াই)। ট্যাব বন্ধ থাকলে অটো-ফলব্যাক কাজ করবে।";
+    keyBox.classList.remove("visible");
+  } else if (eng === "google") {
     desc.textContent = "কোনো অ্যাকাউন্ট বা API Key ছাড়াই সরাসরি চলে—দৈনন্দিন বাংলা টাইপিংয়ের জন্য সহজ ও ফ্রি।";
     keyBox.classList.remove("visible");
   } else if (eng === "groq") {
@@ -342,6 +389,8 @@ async function openSettingsModal(initialEngine = null) {
   devices = await invoke("list_devices");
 
   document.getElementById("setEngine").value = initialEngine || appConfig.engine;
+  document.getElementById("setWsSpeedMode").value =
+    appConfig.webspeech_speed_mode === "smart" ? "smart" : "fast";
   document.getElementById("setGroqKey").value = appConfig.groq_api_key || "";
   document.getElementById("setGeminiKey").value = appConfig.gemini_api_key || "";
   document.getElementById("setGroqKey").type = "password";
@@ -373,6 +422,7 @@ async function openSettingsModal(initialEngine = null) {
 
   document.getElementById("setSmartCleanup").checked = !!appConfig.smart_cleanup;
   document.getElementById("setSmartPunct").checked = !!appConfig.smart_punctuation;
+  document.getElementById("setTechTermFix").checked = appConfig.tech_term_fix !== false;
   document.getElementById("setAppAwareTone").checked = appConfig.app_aware_tone !== false;
   document.getElementById("setAutoFallback").checked = appConfig.auto_fallback !== false;
   document.getElementById("setCustomDict").value = appConfig.custom_dictionary || "";
@@ -505,10 +555,35 @@ document.querySelectorAll(".engine-menu-item[data-engine]").forEach((btn) => {
     const ok = await invoke("set_engine", { engine: eid });
     if (!ok) {
       openSettingsModal(eid);
+    } else if (eid === "webspeech" && !webspeechStatus.connected) {
+      showFeedback(
+        "Live WebSpeech চালু ✓ — ‘Chrome খুলুন’ বাটনে ক্লিক করে হেল্পার ট্যাব খুলুন",
+        "success"
+      );
     } else {
       showFeedback(`ভয়েস ইঞ্জিন: ${ENGINE_LABELS[eid]} চালু হয়েছে ✓`, "success");
     }
   });
+});
+
+async function openChromeHelper() {
+  try {
+    const msg = await invoke("open_webspeech_helper");
+    showFeedback(String(msg), "success");
+  } catch (err) {
+    showFeedback(String(err), "error");
+  }
+}
+
+document.getElementById("btnOpenChromeHelper").addEventListener("click", openChromeHelper);
+document.getElementById("btnSetOpenChrome").addEventListener("click", openChromeHelper);
+document.getElementById("btnWsFast").addEventListener("click", () => {
+  invoke("set_webspeech_speed_mode", { mode: "fast" });
+  showFeedback("Fast Mode (~0.1s) চালু — টেক-শব্দ ফিক্স ও কাস্টম ডিকশনারি ✓", "success");
+});
+document.getElementById("btnWsSmart").addEventListener("click", () => {
+  invoke("set_webspeech_speed_mode", { mode: "smart" });
+  showFeedback("Smart Auto-Fix (~0.5s) চালু — Groq/Gemini AI ক্লিনারসহ ✓", "success");
 });
 
 document.getElementById("btnOpenKeySettings").addEventListener("click", () => {
@@ -767,6 +842,7 @@ document.getElementById("btnSaveSettings").addEventListener("click", async () =>
   const updated = {
     ...appConfig,
     engine: document.getElementById("setEngine").value,
+    webspeech_speed_mode: document.getElementById("setWsSpeedMode").value === "smart" ? "smart" : "fast",
     groq_api_key: document.getElementById("setGroqKey").value.trim(),
     gemini_api_key: document.getElementById("setGeminiKey").value.trim(),
     input_device_name: micVal ? micVal : null,
@@ -784,6 +860,7 @@ document.getElementById("btnSaveSettings").addEventListener("click", async () =>
     rewrite_hotkey: capKeys.rewrite,
     smart_cleanup: document.getElementById("setSmartCleanup").checked,
     smart_punctuation: document.getElementById("setSmartPunct").checked,
+    tech_term_fix: document.getElementById("setTechTermFix").checked,
     app_aware_tone: document.getElementById("setAppAwareTone").checked,
     auto_fallback: document.getElementById("setAutoFallback").checked,
     custom_dictionary: document.getElementById("setCustomDict").value,
@@ -811,15 +888,39 @@ document.getElementById("btnSaveSettings").addEventListener("click", async () =>
 async function init() {
   const boot = await invoke("get_bootstrap_state");
   appConfig = boot.config;
-  appVersion = boot.version || "2.0.1";
+  appVersion = boot.version || "2.1.0";
   if (boot.meta) {
     appMeta = boot.meta;
   }
   engineState = boot.engine_state;
   devices = boot.devices;
   hasLastAudio = !!boot.has_last_audio;
+  if (boot.webspeech_status) {
+    webspeechStatus = boot.webspeech_status;
+  }
   updateFooterVersionBadge();
   renderConfig();
+
+  await listen("webspeech-status", (e) => {
+    if (e.payload) {
+      webspeechStatus = e.payload;
+      renderWebSpeechStrip();
+    }
+  });
+
+  await listen("webspeech-interim", (e) => {
+    const payload = e.payload || {};
+    const liveText = String(payload.display_text || "").replace(/\s+/g, " ").trim();
+    if (engineState === "recording" && liveText) {
+      showFeedback(`● ${liveText}`, "active", true);
+    }
+  });
+
+  await listen("webspeech-fixing", (e) => {
+    if (e.payload) {
+      showFeedback("✦ স্মার্ট অটো-ফিক্স হচ্ছে...", "active", true);
+    }
+  });
 
   await listen("last-audio-ready", (e) => {
     hasLastAudio = !!e.payload;

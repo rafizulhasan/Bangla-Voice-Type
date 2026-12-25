@@ -75,6 +75,7 @@
               <span>▾</span>
             </button>
             <div class="engine-menu" id="engineMenu">
+              <button class="engine-menu-item" data-engine="webspeech">Live WebSpeech (Chrome ~0.1s)</button>
               <button class="engine-menu-item" data-engine="google">Google Free (ডিফল্ট — Key ছাড়াই)</button>
               <button class="engine-menu-item" data-engine="groq">Groq Whisper Large-v3 (ফ্রি Key)</button>
               <button class="engine-menu-item" data-engine="gemini">Google Gemini AI (ফ্রি Key)</button>
@@ -82,6 +83,20 @@
               <button class="engine-menu-item" id="btnOpenKeySettings">ফ্রি API Key সেট করুন...</button>
             </div>
             <span class="shortcut-pill" id="shortcutPill">F4</span>
+          </div>
+        </div>
+
+        <div class="ws-strip" id="wsHelperStrip">
+          <div class="ws-conn">
+            <span class="ws-dot" id="wsConnDot"></span>
+            <span class="ws-conn-text" id="wsConnText">Chrome বন্ধ — অটো-ফলব্যাক</span>
+          </div>
+          <div class="ws-actions">
+            <div class="ws-speed-group" role="group" aria-label="WebSpeech স্পিড মোড">
+              <button class="ws-speed-btn active" id="btnWsFast" type="button" title="Fast Mode (~0.1s): Google WebSpeech + টেক-শব্দ ফিক্স + কাস্টম অভিধান">Fast ~0.1s</button>
+              <button class="ws-speed-btn" id="btnWsSmart" type="button" title="Smart Auto-Fix (~0.5s): Groq/Gemini AI ক্লিনারসহ বানান ও দাঁড়ি-কমা ঠিক করবে">Smart ~0.5s</button>
+            </div>
+            <button class="small-btn ws-open-btn" id="btnOpenChromeHelper" type="button" title="Chrome-এ লাইভ WebSpeech হেল্পার ট্যাব খুলুন">Chrome খুলুন</button>
           </div>
         </div>
 
@@ -160,7 +175,7 @@
             </svg>
             <span>সার্ভিস রিস্টার্ট</span>
           </button>
-          <button class="version-pill-btn" id="footerVersion" type="button" title="অ্যাপ সম্পর্কে ও আপডেট চেক করুন">v2.0.1</button>
+          <button class="version-pill-btn" id="footerVersion" type="button" title="অ্যাপ সম্পর্কে ও আপডেট চেক করুন">v2.1.0</button>
         </div>
       </footer>
 
@@ -182,11 +197,27 @@
             <div class="setting-card">
               <span class="section-title">ভয়েস ইঞ্জিন (১০০% ফ্রি অপশন)</span>
               <select class="field-select" id="setEngine" style="max-width: 100%; width: 100%;">
+                <option value="webspeech">Live WebSpeech (Chrome ~0.1s — Key ছাড়াই)</option>
                 <option value="google">Google Free (ডিফল্ট — Key ছাড়াই)</option>
                 <option value="groq">Groq Whisper Large-v3 (ফ্রি API Key)</option>
                 <option value="gemini">Google Gemini AI (ফ্রি API Key)</option>
               </select>
               <span class="muted-text" id="setEngineDesc"></span>
+
+              <div class="ws-settings-box" id="setWebSpeechBox">
+                <div class="setting-row">
+                  <label for="setWsSpeedMode">অটো-ফিক্স স্পিড মোড:</label>
+                  <select class="field-select" id="setWsSpeedMode">
+                    <option value="fast">Fast Mode (~0.1s — টেক-শব্দ ফিক্স + ডিকশনারি)</option>
+                    <option value="smart">Smart Auto-Fix (~0.5s — Groq/Gemini AI ক্লিনার)</option>
+                  </select>
+                </div>
+                <div class="key-actions-row">
+                  <button class="btn-secondary" id="btnSetOpenChrome" type="button">Chrome হেল্পার ট্যাব খুলুন</button>
+                  <span class="muted-text" id="setWsStatusText">স্ট্যাটাস যাচাই হচ্ছে...</span>
+                </div>
+                <span class="muted-text">বাংলা যুক্তাক্ষর না ভাঙতে লাইভ শব্দ শুধু ভাসমান HUD-এ ওঠে, এবং বাক্য শেষ (isFinal) হলেই অটো-ফিক্স করে অ্যাক্টিভ অ্যাপে নির্ভুলভাবে টাইপ হয়।</span>
+              </div>
 
               <div class="key-box" id="setKeyBox">
                 <label id="setKeyLabel" style="font-size: 12px; font-weight: 600;">API Key:</label>
@@ -286,6 +317,10 @@
               <label class="chk-row">
                 <input type="checkbox" id="setSmartPunct" />
                 <span>স্মার্ট বাংলা যতিচিহ্ন চালু রাখো</span>
+              </label>
+              <label class="chk-row">
+                <input type="checkbox" id="setTechTermFix" />
+                <span>টেক-শব্দ অটো-ফিক্স (যেমন: এনজি রক → ngrok, গিটহাব → GitHub, ভিএস কোড → VS Code)</span>
               </label>
               <label class="chk-row">
                 <input type="checkbox" id="setAppAwareTone" />
@@ -388,7 +423,7 @@
               </div>
               <div class="about-brand-info">
                 <h4>বাংলা ভয়েস টাইপ</h4>
-                <span class="about-version-tag" id="aboutVersionTag">v2.0.1 • Rust + Tauri v2</span>
+                <span class="about-version-tag" id="aboutVersionTag">v2.1.0 • Rust + Tauri v2</span>
                 <p class="about-tagline">উইন্ডোজের জন্য অতি-হালকা, দ্রুত ও স্মার্ট সিস্টেম-ওয়াইড বাংলা ভয়েস টাইপিং ও AI অ্যাসিস্ট্যান্ট</p>
               </div>
             </div>
@@ -400,7 +435,7 @@
                 <strong>বাংলা ভয়েস টাইপ</strong> সবার জন্য তৈরি একটি দ্রুত ও সহজ উইন্ডোজ ভয়েস টাইপিং সফটওয়্যার। Word, Chrome, Messenger, WhatsApp, Gmail কিংবা VS Code—যেকোনো অ্যাপে কার্সর রেখে কথা বললেই সরাসরি বাংলা বা ইংরেজিতে টাইপ হয়ে যায়।
               </p>
               <ul class="about-highlights">
-                <li><strong>৩টি ফ্রি ভয়েস ইঞ্জিন:</strong> Google Free (Key ছাড়াই), Groq Whisper এবং Google Gemini AI—অটো-ফলব্যাকসহ।</li>
+                <li><strong>৪টি ফ্রি ভয়েস ইঞ্জিন:</strong> Live WebSpeech (Chrome ~0.1s), Google Free (Key ছাড়াই), Groq Whisper এবং Google Gemini AI—অটো-ফলব্যাকসহ।</li>
                 <li><strong>বাংলা ভাষার বুদ্ধিমত্তা:</strong> Bilingual (বাংলা+EN) মোড, সেল্ফ-কারেকশন, কাস্টম ডিকশনারি ও স্মার্ট যতিচিহ্ন।</li>
                 <li><strong>অ্যাসিস্ট্যান্ট ফিচার:</strong> অ্যাপ-অ্যাওয়ার টোন, সিলেক্টেড টেক্সট ভয়েস এডিট, বাংলা → English অনুবাদ ও ভয়েস ম্যাক্রো।</li>
                 <li><strong>গোপনীয়তা ও হালকা গঠন:</strong> নেটিভ Rust বাইনারি, রিচ ক্লিপবোর্ড সুরক্ষা এবং API Key-এর জন্য Windows DPAPI এনক্রিপশন।</li>
@@ -411,7 +446,7 @@
             <div class="setting-card">
               <div class="about-card-head">
                 <span class="section-title">সফটওয়্যার আপডেট</span>
-                <span class="muted-text" id="updateCurrentVer">বর্তমান: v2.0.1</span>
+                <span class="muted-text" id="updateCurrentVer">বর্তমান: v2.1.0</span>
               </div>
               <div class="update-status-box" id="updateStatusBox">
                 GitHub Releases থেকে সর্বশেষ আপডেট যাচাই করতে নিচের বাটনে ক্লিক করুন।

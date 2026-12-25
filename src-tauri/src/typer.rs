@@ -271,6 +271,101 @@ fn replace_whole_phrase(text: &str, needle: &str, replacement: &str) -> String {
     out
 }
 
+fn builtin_tech_replacements() -> &'static Vec<(String, String)> {
+    static RULES: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    RULES.get_or_init(|| {
+        let mut pairs: Vec<(String, String)> = [
+            ("ভিজ্যুয়াল স্টুডিও কোড", "VS Code"),
+            ("অ্যান্টি গ্র্যাভিটি", "Antigravity"),
+            ("এন্টি গ্র্যাভিটি", "Antigravity"),
+            ("অ্যান্টিগ্র্যাভিটি", "Antigravity"),
+            ("এন্টিগ্র্যাভিটি", "Antigravity"),
+            ("এ পি আই কি", "API Key"),
+            ("এ পি আই কী", "API Key"),
+            ("এপিআই কি", "API Key"),
+            ("এপিআই কী", "API Key"),
+            ("ভি এস কোড", "VS Code"),
+            ("ভিএস কোড", "VS Code"),
+            ("ভিএসকোড", "VS Code"),
+            ("এন জি রক", "ngrok"),
+            ("এনজি রক", "ngrok"),
+            ("এনজিরক", "ngrok"),
+            ("গিট হাব", "GitHub"),
+            ("গিটহাব", "GitHub"),
+            ("গিট ল্যাব", "GitLab"),
+            ("গিটল্যাব", "GitLab"),
+            ("লোকাল হোস্ট", "localhost"),
+            ("লোকালহোস্ট", "localhost"),
+            ("জাভা স্ক্রিপ্ট", "JavaScript"),
+            ("জাভাস্ক্রিপ্ট", "JavaScript"),
+            ("টাইপ স্ক্রিপ্ট", "TypeScript"),
+            ("টাইপস্ক্রিপ্ট", "TypeScript"),
+            ("নোড জে এস", "Node.js"),
+            ("নোড জেএস", "Node.js"),
+            ("নেক্সট জে এস", "Next.js"),
+            ("নেক্সট জেএস", "Next.js"),
+            ("ওয়েব সকেট", "WebSocket"),
+            ("ওয়েবসকেট", "WebSocket"),
+            ("ওয়েব স্পিচ", "WebSpeech"),
+            ("ওয়েবস্পিচ", "WebSpeech"),
+            ("ওয়েব ভিউ", "WebView"),
+            ("ওয়েবভিউ", "WebView"),
+            ("চ্যাট জিপিটি", "ChatGPT"),
+            ("চ্যাটজিপিটি", "ChatGPT"),
+            ("এইচ টি এম এল", "HTML"),
+            ("এইচটিএমএল", "HTML"),
+            ("সি এস এস", "CSS"),
+            ("সিএসএস", "CSS"),
+            ("ইউ আর এল", "URL"),
+            ("ইউআরএল", "URL"),
+            ("এ পি আই", "API"),
+            ("এপিআই", "API"),
+            ("ইউ টিউব", "YouTube"),
+            ("ইউটিউব", "YouTube"),
+            ("হোয়াটস অ্যাপ", "WhatsApp"),
+            ("হোয়াটসঅ্যাপ", "WhatsApp"),
+            ("টেলিগ্রাম", "Telegram"),
+            ("ডিসকর্ড", "Discord"),
+            ("ফায়ারবেস", "Firebase"),
+            ("সুপাবেস", "Supabase"),
+            ("অ্যান্ড্রয়েড", "Android"),
+            ("এন্ড্রয়েড", "Android"),
+            ("উইন্ডোজ", "Windows"),
+            ("লিনাক্স", "Linux"),
+            ("পাইথন", "Python"),
+            ("টাউরি", "Tauri"),
+            ("তাউরি", "Tauri"),
+            ("ডকার", "Docker"),
+            ("ক্রোম", "Chrome"),
+            ("জেমিনি", "Gemini"),
+            ("গ্রক", "Groq"),
+            ("ক্লড", "Claude"),
+        ]
+        .into_iter()
+        .map(|(from, to)| (normalize_bangla_nfc_core(from), to.to_string()))
+        .collect();
+
+        // Match longest phrases first so e.g. "এপিআই কি" runs before "এপিআই"
+        pairs.sort_by(|a, b| b.0.chars().count().cmp(&a.0.chars().count()));
+        pairs
+    })
+}
+
+/// Replace unambiguously spoken Bangla-transliterated tech/brand terms with canonical English spelling.
+/// Designed to run before user `custom_dictionary` replacements so user overrides always win.
+pub fn normalize_tech_terms(text: &str, enabled: bool) -> String {
+    let mut out = normalize_bangla_nfc_core(text);
+    if !enabled || out.is_empty() {
+        return out;
+    }
+    for (from, to) in builtin_tech_replacements() {
+        if out.contains(from.as_str()) {
+            out = replace_whole_phrase(&out, from, to);
+        }
+    }
+    out
+}
+
 /// Apply explicit `wrong => right` rules from the user's custom dictionary safely at word boundaries.
 pub fn apply_custom_replacements(text: &str, raw_dict: &str) -> String {
     let mut out = normalize_bangla_nfc_core(text);
@@ -709,5 +804,27 @@ mod tests {
             postprocess_for_app_tone("আমি এখন কোড লিখছি।", "code"),
             "আমি এখন কোড লিখছি।"
         );
+    }
+
+    #[test]
+    fn test_builtin_tech_term_fixes_and_dict_override() {
+        let fixed = normalize_tech_terms(
+            "আমি এনজি রক আর গিটহাব দিয়ে ভিএস কোড থেকে এপিআই কি টেস্ট করছি।",
+            true,
+        );
+        assert_eq!(
+            fixed,
+            normalize_bangla_nfc("আমি ngrok আর GitHub দিয়ে VS Code থেকে API Key টেস্ট করছি।")
+        );
+
+        let disabled = normalize_tech_terms("এনজি রক আর গিটহাব", false);
+        assert_eq!(disabled, normalize_bangla_nfc("এনজি রক আর গিটহাব"));
+
+        // User custom dictionary must override built-in rule when applied afterwards
+        let user_override = apply_custom_replacements(
+            &normalize_tech_terms("আমি গিটহাব ব্যবহার করি।", true),
+            "GitHub => গিটহাব",
+        );
+        assert_eq!(user_override, normalize_bangla_nfc("আমি গিটহাব ব্যবহার করি।"));
     }
 }

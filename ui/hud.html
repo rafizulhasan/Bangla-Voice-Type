@@ -62,24 +62,59 @@
 
     .hud-bubble {
       display: none;
-      max-width: 288px;
+      max-width: min(380px, calc(100vw - 12px));
       background: var(--hud-bg);
       border: 1px solid var(--hud-border);
-      border-radius: 11px;
-      padding: 5px 10px;
+      border-radius: 12px;
+      padding: 6px 11px;
       color: var(--text-pri);
       font-family: "Hind Siliguri", "Nirmala UI", "Segoe UI", sans-serif;
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 500;
-      line-height: 1.3;
-      white-space: nowrap;
+      line-height: 1.42;
+      white-space: normal;
       overflow: hidden;
       text-overflow: ellipsis;
+      word-break: break-word;
+      text-align: center;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     }
 
     .hud-bubble.visible {
-      display: block;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+    }
+
+    .hud-bubble.live {
+      border-color: var(--accent-border);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(16, 185, 129, 0.22);
+    }
+
+    .hud-bubble.live::before {
+      content: "";
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      margin-right: 6px;
+      vertical-align: middle;
+      animation: livePulse 1.1s ease-in-out infinite;
+    }
+
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .hud-bubble.fixing {
+      border-color: rgba(168, 85, 247, 0.72);
+      color: #e9d5ff;
+    }
+
+    [data-theme="light"] .hud-bubble.fixing {
+      color: #6b21a8;
     }
 
     .hud-bubble.rewrite {

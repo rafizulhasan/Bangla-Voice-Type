@@ -6,7 +6,7 @@ use crate::win32_helpers::{dpapi_decrypt_string, dpapi_encrypt_string, is_dpapi_
 
 pub const APP_NAME: &str = "বাংলা ভয়েস টাইপ";
 pub const APP_NAME_EN: &str = "BanglaVoiceTypeRust";
-pub const APP_VERSION: &str = "2.0.1";
+pub const APP_VERSION: &str = "2.1.0";
 pub const GITHUB_REPO_URL: &str = "https://github.com/rafizulhasan/Bangla-Voice-Type";
 pub const GITHUB_RELEASES_API_URL: &str =
     "https://api.github.com/repos/rafizulhasan/Bangla-Voice-Type/releases/latest";
@@ -25,6 +25,9 @@ pub struct HistoryEntry {
 pub struct AppConfig {
     pub language: String,
     pub engine: String,
+    pub webspeech_speed_mode: String,
+    pub tech_term_fix: bool,
+    pub webspeech_port: u16,
     pub groq_api_key: String,
     pub gemini_api_key: String,
     pub dictation_mode: String,
@@ -62,6 +65,9 @@ impl Default for AppConfig {
         Self {
             language: "bn-BD".to_string(),
             engine: "google".to_string(),
+            webspeech_speed_mode: "fast".to_string(),
+            tech_term_fix: true,
+            webspeech_port: 47892,
             groq_api_key: String::new(),
             gemini_api_key: String::new(),
             dictation_mode: "single".to_string(),
@@ -118,9 +124,13 @@ impl AppConfig {
         match fs::read_to_string(&path) {
             Ok(raw) => {
                 let mut cfg: AppConfig = serde_json::from_str(&raw).unwrap_or_default();
-                if !matches!(cfg.engine.as_str(), "google" | "groq" | "gemini") {
+                if !matches!(cfg.engine.as_str(), "webspeech" | "google" | "groq" | "gemini") {
                     cfg.engine = "google".to_string();
                 }
+                if !matches!(cfg.webspeech_speed_mode.as_str(), "fast" | "smart") {
+                    cfg.webspeech_speed_mode = "fast".to_string();
+                }
+                cfg.webspeech_port = cfg.webspeech_port.clamp(1024, 65535);
                 if !matches!(cfg.dictation_mode.as_str(), "single" | "continuous") {
                     cfg.dictation_mode = "single".to_string();
                 }
@@ -171,6 +181,13 @@ impl AppConfig {
         self.continuous_pause_sec = self.continuous_pause_sec.clamp(0.75, 3.5);
         self.auto_stop_silence_sec = self.auto_stop_silence_sec.clamp(0.0, 15.0);
         self.paste_delay_ms = self.paste_delay_ms.clamp(60, 500);
+        if !matches!(self.engine.as_str(), "webspeech" | "google" | "groq" | "gemini") {
+            self.engine = "google".to_string();
+        }
+        if !matches!(self.webspeech_speed_mode.as_str(), "fast" | "smart") {
+            self.webspeech_speed_mode = "fast".to_string();
+        }
+        self.webspeech_port = self.webspeech_port.clamp(1024, 65535);
         if !matches!(self.hotkey_mode.as_str(), "toggle" | "dual" | "ptt") {
             self.hotkey_mode = "toggle".to_string();
         }

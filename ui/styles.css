@@ -298,6 +298,121 @@ body {
   font-weight: 600;
 }
 
+/* Chrome WebSpeech Helper Strip */
+.ws-strip {
+  width: 100%;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  background: var(--surface-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+
+.ws-strip.visible {
+  display: flex;
+}
+
+.ws-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ws-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--processing);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 2px var(--processing-soft);
+}
+
+.ws-dot.online {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.ws-conn-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ws-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ws-speed-group {
+  display: inline-flex;
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.ws-speed-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.ws-speed-btn:hover {
+  color: var(--text-primary);
+}
+
+.ws-speed-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ws-open-btn {
+  padding: 3px 9px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.ws-settings-box {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  background: var(--surface-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.ws-settings-box.visible {
+  display: flex;
+}
+
+.ws-settings-box .setting-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.ws-settings-box .field-select {
+  max-width: 100%;
+  width: 100%;
+}
+
 /* Engine Popover Menu */
 .engine-menu {
   position: absolute;
